@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Patch } from '../src/compile.ts';
 import { program, slug } from '../src/export.ts';
+import { withDesign } from '../src/origin.ts';
 import { maxpat } from '../src/maxpat.ts';
 import { UNIVERSAL, effectOf, faustTools, replaceBundle, sh } from './native.ts';
 
@@ -55,7 +56,7 @@ export async function buildMax(patch: Patch, root: string) {
     const dir = join(root, 'exports/max', name);
     await mkdir(dir, { recursive: true });
     await replaceBundle(join(work, bundle), join(dir, bundle));
-    await writeFile(join(dir, `${name}.dsp`), p.source);
+    await writeFile(join(dir, `${name}.dsp`), withDesign(p.source, patch));
     await writeFile(join(dir, `${name}-demo.maxpat`), maxpat(name, p));
     return { name, dir, knobs: p.knobs, warnings: p.warnings, poly: p.poly, usesInput: p.usesInput };
   } finally { await rm(work, { recursive: true, force: true }); }

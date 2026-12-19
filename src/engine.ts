@@ -36,15 +36,18 @@ export class Engine {
     this.source.start();
   }
 
-  async inspect(code: string): Promise<Iface> {
+  inspect = async (code: string): Promise<Iface> => readIface(code, (await this.meta(code)) as never);
+
+  /** Faust's own description of some code: its jacks and its sliders. */
+  meta = async (code: string): Promise<unknown> => {
     const faust = await this.compiler;
     const gen = new FaustMonoDspGenerator();
     let made;
     try { made = await gen.compile(faust, `inspect${this.count++}`, inspectSource(code), '-ftz 2'); }
     catch (e) { throw new Error(tidy(faust.getErrorMessage() || String(e))); }
     if (!made) throw new Error(tidy(faust.getErrorMessage()));
-    return readIface(code, gen.getMeta() as never);
-  }
+    return gen.getMeta();
+  };
 
   /** Compiles beside the running patch, then crossfades to it. Returns false if a newer call overtook this one. */
   async load(c: Compiled, knobs: () => [string, number][], probing: boolean): Promise<boolean> {

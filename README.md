@@ -63,6 +63,17 @@ process(x) = x * hslider("amount", 1, 0, 4, 0.01) : ma.tanh;
 
 `stdfaust.lib` is already imported. **Open large editor** gives long code a window of its own.
 
+## Import Faust code
+
+**Import .dsp** opens a Faust program (`.dsp`, `.lib`, `.txt`, or code inside a `.md` file) as a new design.
+
+**Exported from this app:** your blocks come back as you arranged them, groups included. The design travels in the last line of the file. Files from before that line existed are rebuilt from the code: same blocks, wires and knob positions, in a new layout and without groups. If you edit the code of an exported file, the edit wins: it still opens as blocks when they can express it, otherwise as a Code block.
+
+**Any other Faust code** becomes one Code block, wired up and ready to play:
+
+- Effects are fed by Audio In.
+- Synths, meaning programs with a `freq`, `key` or `gate` slider, are played by a Note block. If the program defines `effect`, it gets a Code block of its own after Voice Mix.
+
 ## Export
 
 | Button | You get | Where |
@@ -129,6 +140,8 @@ This type-checks the project and writes a static version to `dist/`. That versio
 | `src/designs.ts` | The designs you keep in the menu |
 | `src/CodeEditor.tsx` | The large editor for Code blocks |
 | `src/export.ts` | Prepares a patch for export, with readable knob names |
+| `src/import.ts` | Turns a Faust program into a patch |
+| `src/origin.ts` | Stores the design in exported code, and gets the blocks back out |
 | `src/maxpat.ts` | Writes the Max demo patch |
 | `src/App.tsx`, `src/BlockNode.tsx` | The editor |
 | `server/plugin.ts` | Local endpoints behind the two native export buttons |

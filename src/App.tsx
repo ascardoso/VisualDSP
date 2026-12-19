@@ -9,8 +9,10 @@ import { asDesign, byName, sync, uniqueName, type Design } from './designs.ts';
 import { Engine } from './engine.ts';
 import { program, type OutKnob } from './export.ts';
 import { useHistory } from './history.ts';
+import { importFaust } from './import.ts';
 import { Icon } from './Icon.tsx';
 import { Keys } from './Keys.tsx';
+import { isPatch, isScope, withDesign } from './origin.ts';
 import { PATCHES } from './patches.ts';
 import { Scope } from './Scope.tsx';
 
@@ -26,13 +28,6 @@ const toScope = (nodes: BlockNodeT[], edges: Edge[]): Scope => ({
   nodes: nodes.map((n) => ({ ...n.data, id: n.id, x: Math.round(n.position.x), y: Math.round(n.position.y) })),
   wires: edges.map((e) => ({ id: e.id, from: { node: e.source, port: e.sourceHandle! }, to: { node: e.target, port: e.targetHandle! } })),
 });
-const isScope = (p: unknown): p is Scope => {
-  const q = p as Scope;
-  return !!q && Array.isArray(q.nodes) && Array.isArray(q.wires)
-    && q.nodes.every((n) => typeof n?.id === 'string' && !n.id.includes('/') && n.type in BLOCKS && (n.type === 'group' ? Array.isArray(n.group?.exposed) && isScope(n.group) : !n.group))
-    && q.wires.every((w) => w?.from?.node && w.to?.node);
-};
-const isPatch = (p: unknown): p is Patch => isScope(p);
 const stored = (): Design => {
   try { const p = JSON.parse(localStorage.getItem(STORE)!); if (isPatch(p)) return asDesign(p, p.id); } catch { /* fall through */ }
   return asDesign(PATCHES[0]);
@@ -248,10 +243,15 @@ export function App() {
   const crumbs = path.map((_, i) => titleOf(scopeAt(base, path.slice(0, i))!.nodes.find((n) => n.id === path[i])!));
 
   const open = (p: Patch) => {
-    changeDesigns((l) => sync(l, graph)); // the last edit may not be stored yet
+    changeDesigns((l) => sync(l, graphRef.current)); // the last edit may not be stored yet
     inspected.current.clear(); setProbe(null);
     display(p, []);
-    setTimeout(() => flow.fitView({ padding: 0.12, maxZoom: 1.25 }), 50);
+    // Blocks count towards the view only once they are measured, which takes longer for big ones.
+    const fit = (tries: number) => {
+      if (tries && !flow.getNodes().every((n) => n.measured?.width)) setTimeout(fit, 30, tries - 1);
+      else void flow.fitView({ padding: 0.12, maxZoom: 1.25 });
+    };
+    setTimeout(fit, 50, 30);
   };
   const rename = () => { nameRef.current?.focus(); nameRef.current?.select(); };
   const inMenu = designs.some((d) => d.id === graph.id);
@@ -288,6 +288,10 @@ export function App() {
     let p: unknown; try { p = JSON.parse(await f.text()); } catch { /* reported below */ }
     if (!isPatch(p)) throw new Error(`${f.name} is not a Faust Blocks patch.`);
     open(asDesign(p)); // a copy of its own, even if it was saved from a design in the menu
+  });
+  const importDsp = () => loadFile('.dsp,.lib,.txt,.md', async (f) => {
+    setFailed('');
+    open(asDesign(await importFaust(await f.text(), f.name, engine.meta)));
   });
   const openAudio = () => loadFile('audio/*', async (f) => {
     try { engine.play(await engine.ctx.decodeAudioData(await f.arrayBuffer())); } catch { throw new Error(`${f.name} could not be decoded as audio.`); }
@@ -360,8 +364,9 @@ export function App() {
           <button disabled={!history.canUndo} onClick={history.undo} title="Undo (Cmd/Ctrl+Z)">Undo</button>
           <button disabled={!history.canRedo} onClick={history.redo} title="Redo (Shift+Cmd/Ctrl+Z)">Redo</button>
           <button onClick={openPatch}>Open</button>
+          <button onClick={importDsp} title="Open a Faust program. Ones exported from here come back as blocks, others as a Code block. Undo brings this design back.">Import .dsp</button>
           <button onClick={() => download(`${slug}.json`, JSON.stringify({ ...graph, id: undefined }, null, 2))}>Save</button>
-          <button disabled={!compiled.ok || flat.graph.nodes.some((n) => n.error)} onClick={() => download(`${slug}.dsp`, exported().source)}>Export .dsp</button>
+          <button disabled={!compiled.ok || flat.graph.nodes.some((n) => n.error)} onClick={() => download(`${slug}.dsp`, withDesign(exported().source, graph))}>Export .dsp</button>
           {import.meta.env.DEV && ([['max', 'Export for Max'], ['au', 'Export plugin']] as const).map(([kind, text]) => (
             <button key={kind} disabled={!compiled.ok || native?.state === 'building' || flat.graph.nodes.some((n) => n.error)} onClick={() => build(kind)}>{native?.state === 'building' && native.kind === kind ? 'Building…' : text}</button>
           ))}

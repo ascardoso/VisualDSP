@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { Patch } from '../src/compile.ts';
 import { BLOCKS } from '../src/blocks.ts';
 import { program, slug, type Card, type OutKnob } from '../src/export.ts';
+import { withDesign } from '../src/origin.ts';
 import { iconOf, lines } from '../src/icons.ts';
 import { UNIVERSAL, effectOf, faustTools, replaceBundle, sh } from './native.ts';
 
@@ -93,7 +94,7 @@ ${p.cards.map((b, i) => `  { ${utf8(b.title)}, ${COLORS[BLOCKS[b.type].group]}, 
     const dir = join(outDir, name);
     await mkdir(dir, { recursive: true });
     await replaceBundle(join(work, bundle), join(dir, bundle));
-    await writeFile(join(dir, `${name}.dsp`), p.source);
+    await writeFile(join(dir, `${name}.dsp`), withDesign(p.source, patch));
     return { name, shown, dir, type, subtype, maker: MAKER, knobs: p.knobs, warnings: p.warnings, poly: p.poly, usesInput: p.usesInput };
   } finally { await rm(work, { recursive: true, force: true }); }
 }
