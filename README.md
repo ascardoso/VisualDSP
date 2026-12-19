@@ -55,7 +55,7 @@ Select several blocks and press Cmd/Ctrl+G to turn them into one. Double-click a
 
 ### Designs as blocks
 
-The palette lists your designs and the examples under **Designs**. Click one, or drag it in, to add a copy of it as a single block: wire Poly synth into Dub echo, and Dub echo into Output. A design's Audio In becomes the jacks on the left, its Output the jacks on the right. The block is a group, so you can open it, choose its knobs or ungroup it.
+The top of the palette lists your designs and the examples under **Designs**. Click one, or drag it in, to add a copy of it as a single block: wire Poly synth into Dub echo, and Dub echo into Output. A design's Audio In becomes the jacks on the left, its Output the jacks on the right. The block is a group, so you can open it, choose its knobs or ungroup it.
 
 It is a copy: later changes to the design do not reach it. A patch can hold one synth, followed by as many effects as you like.
 

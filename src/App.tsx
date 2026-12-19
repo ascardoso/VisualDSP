@@ -258,10 +258,14 @@ export function App() {
   const rename = () => { nameRef.current?.focus(); nameRef.current?.select(); };
   const designBlocks = useMemo(() => [...designs.map((d) => ({ key: `design:${d.id}`, d: d as Patch })), ...PATCHES.map((d, i) => ({ key: `example:${i}`, d }))].map(({ key, d }) => ({ key, name: d.name, usable: canBeBlock(d) })), [designs]);
   const inMenu = designs.some((d) => d.id === graph.id);
+  // Points out a design just added to the palette, which may be scrolled away.
+  const [added, setAdded] = useState('');
+  const showAdded = useCallback((b: HTMLButtonElement | null) => b?.scrollIntoView({ block: 'center' }), []);
   const toMenu = () => {
     const free = uniqueName(name, [...storedDesigns(), ...PATCHES].map((d) => d.name));
     setName(free);
     changeDesigns((l) => byName([...l, { ...graph, id: graph.id!, name: free }]));
+    setAdded(`design:${graph.id}`);
     if (!name.trim() || name === 'Untitled') setTimeout(rename);
   };
   const offMenu = () => { if (confirm(`Remove "${name}" from the menu? It stays on screen until you open something else.`)) changeDesigns((l) => l.filter((d) => d.id !== graph.id)); };
@@ -383,6 +387,12 @@ export function App() {
           <button className="power" aria-pressed={running} onClick={() => void (running ? engine.ctx.suspend() : engine.ctx.resume())}>{running ? 'Stop audio' : 'Start audio'}</button>
         </header>
         <nav className="palette" aria-label="Blocks">
+          <div className="g-patch">
+            <h2>Designs</h2>
+            {designBlocks.map(({ key, name, usable }) => (
+              <button key={key} ref={key === added ? showAdded : undefined} className={key === added ? 'added' : undefined} onAnimationEnd={() => setAdded('')} disabled={!usable} title={usable ? `${name}: add a copy as one block` : `${name} needs an Output block first`} draggable={usable} onDragStart={(e) => e.dataTransfer.setData('block', key)} onClick={() => add(key)}><span>{name}</span><Icon type="group" /></button>
+            ))}
+          </div>
           {GROUPS.map((g) => (
             <div key={g} className={`g-${g.toLowerCase()}`}>
               <h2>{g}</h2>
@@ -391,12 +401,6 @@ export function App() {
               ))}
             </div>
           ))}
-          <div className="g-patch">
-            <h2>Designs</h2>
-            {designBlocks.map(({ key, name, usable }) => (
-              <button key={key} disabled={!usable} title={usable ? 'Add a copy of this design as one block' : 'This design needs an Output block first'} draggable={usable} onDragStart={(e) => e.dataTransfer.setData('block', key)} onClick={() => add(key)}><span>{name}</span><Icon type="group" /></button>
-            ))}
-          </div>
           <div className="g-patch">
             <h2>My blocks</h2>
             {library.map((s) => (

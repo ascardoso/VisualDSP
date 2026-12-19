@@ -27,6 +27,8 @@ input[type=range] { accent-color: var(--dim); }
 .palette h2 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--c); }
 .icon { flex: none; color: var(--c); }
 .palette button { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; margin-bottom: 3px; padding: 3px 8px; text-align: left; cursor: grab; }
+.palette .added { animation: added 2.5s ease-out; }
+@keyframes added { 0%, 50% { background: var(--c); border-color: var(--c); color: #1b1e22; } }
 .g-source { --c: var(--source); } .g-shape { --c: var(--shape); } .g-math { --c: var(--math); } .g-effect { --c: var(--effect); } .g-patch { --c: var(--patch); }
 .canvas { position: relative; min-width: 0; }
 .built { position: absolute; z-index: 6; top: 12px; right: 12px; width: 330px; max-height: calc(100% - 24px); overflow: auto; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; user-select: text; }
