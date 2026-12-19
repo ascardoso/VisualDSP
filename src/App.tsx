@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Background, Controls, Panel, ReactFlow, addEdge, useEdgesState, useNodesState, useReactFlow, type Connection, type Edge } from '@xyflow/react';
 import { BLOCKS, DEFAULT_CODE } from './blocks.ts';
+import { CodeEditor } from './CodeEditor.tsx';
 import { compile, knobPath, type GNode, type Patch, type Placed, type Wire } from './compile.ts';
 import { flatten, groupAt, knobsOf, ownerOf, scopeAt, titleOf, ungroupAt, updateIn, writeScope, type Tap } from './group.ts';
 import { Actions, BlockNode, portsOf, type BlockData, type BlockNodeT } from './BlockNode.tsx';
+import { asDesign, byName, sync, uniqueName, type Design } from './designs.ts';
 import { Engine } from './engine.ts';
 import { program, type OutKnob } from './export.ts';
 import { useHistory } from './history.ts';
@@ -31,9 +33,17 @@ const isScope = (p: unknown): p is Scope => {
     && q.wires.every((w) => w?.from?.node && w.to?.node);
 };
 const isPatch = (p: unknown): p is Patch => isScope(p);
-const stored = (): Patch => {
-  try { const p = JSON.parse(localStorage.getItem(STORE)!); if (isPatch(p)) return p; } catch { /* fall through */ }
-  return PATCHES[0];
+const stored = (): Design => {
+  try { const p = JSON.parse(localStorage.getItem(STORE)!); if (isPatch(p)) return asDesign(p, p.id); } catch { /* fall through */ }
+  return asDesign(PATCHES[0]);
+};
+const DESIGNS = 'faust-blocks-designs';
+const storedDesigns = (): Design[] => {
+  try {
+    const l = JSON.parse(localStorage.getItem(DESIGNS)!);
+    if (Array.isArray(l)) return l.filter((d): d is Design => isPatch(d) && typeof d.id === 'string' && typeof d.name === 'string');
+  } catch { /* fall through */ }
+  return [];
 };
 const LIBRARY = 'faust-blocks-library';
 type Saved = { name: string; data: BlockData };
@@ -59,6 +69,9 @@ export function App() {
   const [path, setPath] = useState<string[]>([]);
   const pathRef = useRef(path); pathRef.current = path;
   const [library, setLibrary] = useState(storedLibrary);
+  const [designs, setDesigns] = useState(storedDesigns);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<BlockNodeT>(toNodes(first.current));
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(toEdges(first.current));
   const [probe, setProbe] = useState<Tap | null>(null);
@@ -150,10 +163,22 @@ export function App() {
     return () => clearTimeout(t);
   }, [codes, change]);
 
+  /** Starts from what is stored, because another tab may have changed the menu. */
+  const changeDesigns = useCallback((fn: (l: Design[]) => Design[]) => {
+    const was = storedDesigns(), next = fn(was);
+    if (next !== was) localStorage.setItem(DESIGNS, JSON.stringify(next));
+    setDesigns(next);
+  }, []);
   useEffect(() => {
-    const t = setTimeout(() => localStorage.setItem(STORE, JSON.stringify(graph)), 300);
+    const f = (e: StorageEvent) => { if (e.key === DESIGNS) setDesigns(storedDesigns()); };
+    addEventListener('storage', f);
+    return () => removeEventListener('storage', f);
+  }, []);
+  // The design on screen is kept, and so is its entry if it is in the menu.
+  useEffect(() => {
+    const t = setTimeout(() => { localStorage.setItem(STORE, JSON.stringify(graph)); changeDesigns((l) => sync(l, graph)); }, 300);
     return () => clearTimeout(t);
-  }, [graph]);
+  }, [graph, changeDesigns]);
 
   /** Puts a whole patch on screen at the given group. */
   const display = useCallback((p: Patch, at: string[]) => {
@@ -223,9 +248,24 @@ export function App() {
   const crumbs = path.map((_, i) => titleOf(scopeAt(base, path.slice(0, i))!.nodes.find((n) => n.id === path[i])!));
 
   const open = (p: Patch) => {
+    changeDesigns((l) => sync(l, graph)); // the last edit may not be stored yet
     inspected.current.clear(); setProbe(null);
     display(p, []);
     setTimeout(() => flow.fitView({ padding: 0.12, maxZoom: 1.25 }), 50);
+  };
+  const rename = () => { nameRef.current?.focus(); nameRef.current?.select(); };
+  const inMenu = designs.some((d) => d.id === graph.id);
+  const toMenu = () => {
+    const free = uniqueName(name, [...storedDesigns(), ...PATCHES].map((d) => d.name));
+    setName(free);
+    changeDesigns((l) => byName([...l, { ...graph, id: graph.id!, name: free }]));
+    if (!name.trim() || name === 'Untitled') setTimeout(rename);
+  };
+  const offMenu = () => { if (confirm(`Remove "${name}" from the menu? It stays on screen until you open something else.`)) changeDesigns((l) => l.filter((d) => d.id !== graph.id)); };
+  const pick = (v: string) => {
+    if (v.startsWith('example:')) return open(asDesign(PATCHES[Number(v.slice(8))]));
+    const d = storedDesigns().find((x) => x.id === v);
+    if (d && d.id !== graph.id) open(d);
   };
   const add = (what: string, at?: { x: number; y: number }) => {
     const saved = what.startsWith('saved:') ? library.find((s) => s.name === what.slice(6)) : undefined;
@@ -247,7 +287,7 @@ export function App() {
   const openPatch = () => loadFile('.json', async (f) => {
     let p: unknown; try { p = JSON.parse(await f.text()); } catch { /* reported below */ }
     if (!isPatch(p)) throw new Error(`${f.name} is not a Faust Blocks patch.`);
-    open(p);
+    open(asDesign(p)); // a copy of its own, even if it was saved from a design in the menu
   });
   const openAudio = () => loadFile('audio/*', async (f) => {
     try { engine.play(await engine.ctx.decodeAudioData(await f.arrayBuffer())); } catch { throw new Error(`${f.name} could not be decoded as audio.`); }
@@ -284,8 +324,9 @@ export function App() {
     for (const n of flat.graph.nodes) if (n.error) note(n.id, n.error);
     return [here, far];
   }, [compiled, flat, at]);
-  const general = failed || compiled.problems.find((p) => !p.node)?.message || elsewhere;
-  const actions = useMemo(() => ({ knob, patch, problems, open: openGroup, shown, show }), [knob, patch, problems, openGroup, shown, show]);
+  const empty = !graph.nodes.length;
+  const general = empty ? '' : failed || compiled.problems.find((p) => !p.node)?.message || elsewhere;
+  const actions = useMemo(() => ({ knob, patch, problems, open: openGroup, edit: setEditing, shown, show }), [knob, patch, problems, openGroup, shown, show]);
   const probed = (e: Edge) => probe?.scope === at && probe.node === e.source && probe.port === e.sourceHandle;
   const loops = new Set(compiled.feedback.flatMap((id) => flat.via.get(id) ?? []));
   // Wires to a jack that was deleted inside a group stay in the patch, so undo brings them back, but are not drawn.
@@ -300,27 +341,32 @@ export function App() {
   });
   const pn = probe && scopeAt(graph, probe.scope ? probe.scope.split('/') : [])?.nodes.find((n) => n.id === probe.node);
   const probeLabel = pn && `${titleOf(pn)}${pn.type === 'inlet' ? '' : `: ${portsOf(pn).outs.find((o) => o.id === probe!.port)?.label ?? probe!.port}`}`;
+  const edited = nodes.find((n) => n.id === editing && n.data.type === 'code');
   const hasInput = flat.graph.nodes.some((n) => n.type === 'audioin');
 
   return (
     <Actions.Provider value={actions}>
       <div className="app">
         <header className="bar">
-          <input className="name" aria-label="Patch name" value={name} onChange={(e) => setName(e.target.value)} />
-          <select aria-label="Open an example" value="" onChange={(e) => open(PATCHES[Number(e.target.value)])}>
-            <option value="" disabled>Examples</option>
-            {PATCHES.map((p, i) => <option key={p.name} value={i}>{p.name}</option>)}
+          <input ref={nameRef} className="name" aria-label="Design name" title="Name of this design" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => { if (!name.trim()) setName('Untitled'); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          <button onClick={rename}>Rename</button>
+          <button onClick={() => open(asDesign({ name: 'Untitled', nodes: [], wires: [] }))} title="Start an empty design. Undo brings this one back.">New</button>
+          <select aria-label="Open a design" value="" onChange={(e) => pick(e.target.value)}>
+            <option value="" disabled>Designs</option>
+            {designs.length > 0 && <optgroup label="My designs">{designs.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</optgroup>}
+            <optgroup label="Examples">{PATCHES.map((p, i) => <option key={p.name} value={`example:${i}`}>{p.name}</option>)}</optgroup>
           </select>
+          {inMenu ? <button onClick={offMenu}>Remove from menu</button> : <button onClick={toMenu} title="Keep this design under Designs. Later edits are saved to it as you work.">Add to menu</button>}
           <button disabled={!history.canUndo} onClick={history.undo} title="Undo (Cmd/Ctrl+Z)">Undo</button>
           <button disabled={!history.canRedo} onClick={history.redo} title="Redo (Shift+Cmd/Ctrl+Z)">Redo</button>
           <button onClick={openPatch}>Open</button>
-          <button onClick={() => download(`${slug}.json`, JSON.stringify(graph, null, 2))}>Save</button>
+          <button onClick={() => download(`${slug}.json`, JSON.stringify({ ...graph, id: undefined }, null, 2))}>Save</button>
           <button disabled={!compiled.ok || flat.graph.nodes.some((n) => n.error)} onClick={() => download(`${slug}.dsp`, exported().source)}>Export .dsp</button>
           {import.meta.env.DEV && ([['max', 'Export for Max'], ['au', 'Export plugin']] as const).map(([kind, text]) => (
             <button key={kind} disabled={!compiled.ok || native?.state === 'building' || flat.graph.nodes.some((n) => n.error)} onClick={() => build(kind)}>{native?.state === 'building' && native.kind === kind ? 'Building…' : text}</button>
           ))}
           <button aria-pressed={showCode} onClick={() => setShowCode(!showCode)}>Faust source</button>
-          <span className={`status${general ? ' error' : ''}`} role="status">{general || status}</span>
+          <span className={`status${general ? ' error' : ''}`} role="status">{general || (empty ? 'Empty design' : status)}</span>
           {hasInput && <button onClick={openAudio}>Load audio file</button>}
           <label className="vol">Volume <input type="range" min={0} max={1} step={0.01} value={volume} onChange={(e) => { const v = Number(e.target.value); setVolume(v); engine.setVolume(v); }} /></label>
           <button className="power" aria-pressed={running} onClick={() => void (running ? engine.ctx.suspend() : engine.ctx.resume())}>{running ? 'Stop audio' : 'Start audio'}</button>
@@ -350,6 +396,7 @@ export function App() {
           <ReactFlow key={at} nodes={nodes} edges={shownEdges} nodeTypes={nodeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect}
             onEdgeClick={(_, e) => setProbe({ scope: at, node: e.source, port: e.sourceHandle! })} onPaneClick={() => setProbe(null)}
             deleteKeyCode={['Backspace', 'Delete']} multiSelectionKeyCode={['Meta', 'Control', 'Shift']} fitView fitViewOptions={{ padding: 0.12, maxZoom: 1.25 }} minZoom={0.2} connectionRadius={28}>
+            {empty && <Panel position="top-center" className="hint">Click a block on the left to start. Output makes it audible.</Panel>}
             <Background gap={24} size={1.5} />
             <Controls showInteractive={false} fitViewOptions={{ padding: 0.12, maxZoom: 1.25 }} />
             {path.length > 0 && (
@@ -370,6 +417,7 @@ export function App() {
             )}
           </ReactFlow>
           {native && native.state !== 'building' && <Exported {...{ native, install }} reveal={(b) => call('reveal', { name: b.name, kind: b.kind }).catch(exportFailed)} close={() => setNative(null)} />}
+          {edited && <CodeEditor key={edited.id} code={edited.data.code ?? ''} problem={problems.get(edited.id) ?? edited.data.error} change={(code) => patch(edited.id, { code })} close={() => setEditing(null)} />}
           {showCode && <pre className="program">{compiled.ok ? exported().source : 'Fix the marked blocks to see the program.'}</pre>}
         </main>
         <footer>

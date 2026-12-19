@@ -16,7 +16,7 @@ input[type=range] { accent-color: var(--dim); }
 .app { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) 150px / 138px minmax(0, 1fr); }
 .bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .name { width: 150px; background: none; border: 1px solid transparent; border-radius: 5px; padding: 4px 6px; font-weight: 600; font-size: 15px; }
-.name:hover { border-color: var(--line); }
+.name:hover, .name:focus { border-color: var(--line); background: var(--bg); }
 .status { flex: 1; min-width: 120px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status.error { color: var(--bad); white-space: normal; }
 .vol { display: flex; align-items: center; gap: 6px; color: var(--dim); }
@@ -107,4 +107,14 @@ footer { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 3f
 .piano .down { background: var(--source); color: #1b1e22; }
 @media (max-width: 800px) { .keys-head { flex-wrap: wrap; } footer { grid-template-columns: 1fr; } .scope { display: none; } }
 .built .go { background: var(--source); border-color: var(--source); color: #17191c; font-weight: 600; }
+.hint { color: var(--dim); font-size: 14px; pointer-events: none; }
+.editor { width: min(1100px, 94vw); max-width: none; height: 90dvh; max-height: none; padding: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; }
+.editor[open] { display: flex; flex-direction: column; }
+.editor::backdrop { background: rgb(0 0 0 / .55); }
+.editor header { display: flex; align-items: center; gap: 12px; padding: 10px 14px; } .editor h2 { margin: 0; font-size: 15px; } .editor header span { flex: 1; color: var(--dim); }
+.sheet { flex: 1; min-height: 0; display: flex; background: var(--bg); border-block: 1px solid var(--line); }
+.sheet pre, .sheet textarea { margin: 0; padding: 12px; border: 0; font: 14px/1.5 ui-monospace, Menlo, monospace; tab-size: 4; }
+.sheet pre { flex: none; min-width: 48px; padding-bottom: 40px; overflow: hidden; text-align: right; color: var(--dim); user-select: none; }
+.sheet textarea { flex: 1; min-width: 0; padding-left: 4px; background: none; resize: none; white-space: pre; overflow: auto; outline: none; }
+.editor p { margin: 0; padding: 10px 14px; color: var(--dim); white-space: pre-wrap; max-height: 110px; overflow: auto; } .editor p.bad { color: var(--bad); }
 .about a { color: var(--dim); }

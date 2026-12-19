@@ -6,7 +6,7 @@ export type GNode = { id: string; type: string; values?: Record<string, number>;
 export type Placed = GNode & { x: number; y: number };
 /** Contents of a group. exposed lists the inner knobs shown on it, as "block/knob". */
 export type Sub = { nodes: Placed[]; wires: Wire[]; exposed: string[] };
-export type Patch = { name: string; nodes: Placed[]; wires: Wire[] };
+export type Patch = { /** Set by the app, to find the design in its menu. */ id?: string; name: string; nodes: Placed[]; wires: Wire[] };
 export type Port = { node: string; port: string };
 export type Wire = { id: string; from: Port; to: Port };
 export type Graph = { nodes: GNode[]; wires: Wire[] };

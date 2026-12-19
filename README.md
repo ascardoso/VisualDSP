@@ -16,7 +16,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5199 and click **Start audio**. The **Examples** menu has a polyphonic synth, a dub echo, and a wavefolder written in a Code block.
+Then open http://localhost:5199 and click **Start audio**. The **Designs** menu has a polyphonic synth, a dub echo, and a wavefolder written in a Code block.
 
 Chrome is the best choice if you want to play from a MIDI keyboard: Safari has no MIDI support. You can always use the on-screen piano instead.
 
@@ -30,6 +30,8 @@ Chrome is the best choice if you want to play from a MIDI keyboard: Safari has n
 - **Undo and redo:** Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z.
 - **Feed an effect:** Audio In plays a built-in drum loop. **Load audio file** swaps in your own.
 - **Play:** use the A to ; keys, the on-screen piano, or **Connect MIDI**. Z and X change the octave.
+- **Start over:** **New** gives you an empty design. Undo brings the last one back.
+- **Keep several designs:** **Add to menu** puts the current one under **Designs**, where later edits are saved as you work. **Rename** changes its name there too.
 
 The patch you are working on is kept in the browser. Use **Save** and **Open** to keep patches as `.json` files.
 
@@ -59,7 +61,7 @@ A Code block holds your own Faust. The inputs and outputs of `process` become ja
 process(x) = x * hslider("amount", 1, 0, 4, 0.01) : ma.tanh;
 ```
 
-`stdfaust.lib` is already imported.
+`stdfaust.lib` is already imported. **Open large editor** gives long code a window of its own.
 
 ## Export
 
@@ -124,6 +126,8 @@ This type-checks the project and writes a static version to `dist/`. That versio
 | `src/compile.ts` | Turns a patch into one Faust program |
 | `src/group.ts` | Groups, and flattening them before compiling |
 | `src/engine.ts` | Compiles Faust in the browser and plays it, crossfading between versions |
+| `src/designs.ts` | The designs you keep in the menu |
+| `src/CodeEditor.tsx` | The large editor for Code blocks |
 | `src/export.ts` | Prepares a patch for export, with readable knob names |
 | `src/maxpat.ts` | Writes the Max demo patch |
 | `src/App.tsx`, `src/BlockNode.tsx` | The editor |

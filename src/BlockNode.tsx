@@ -7,7 +7,7 @@ import { jacksOf, knobsOf, titleOf, type Face, type Jack } from './group.ts';
 
 export type BlockData = Omit<GNode, 'id'> & Record<string, unknown>;
 export type BlockNodeT = Node<BlockData, 'block'>;
-export const Actions = createContext<{ knob(id: string, knob: string, v: number): void; patch(id: string, d: Partial<BlockData>): void; problems: Map<string, string>; open(id: string): void; /** Inside a group: the knobs shown on it. */ shown: Set<string> | null; show(ref: string, on: boolean): void }>(null!);
+export const Actions = createContext<{ knob(id: string, knob: string, v: number): void; patch(id: string, d: Partial<BlockData>): void; problems: Map<string, string>; open(id: string): void; /** Shows a Code block's text in the large editor. */ edit(id: string): void; /** Inside a group: the knobs shown on it. */ shown: Set<string> | null; show(ref: string, on: boolean): void }>(null!);
 
 export const portsOf = (n: GNode): { ins: Jack[]; outs: Jack[] } => {
   if (n.group) return { ins: jacksOf(n.group as Sub, 'inlet'), outs: jacksOf(n.group as Sub, 'outlet') };
@@ -40,7 +40,7 @@ function KnobRow({ node, kb }: { node: string; kb: Face }) {
 }
 
 export const BlockNode = memo(({ id, data, selected }: NodeProps<BlockNodeT>) => {
-  const { patch, problems, open } = useContext(Actions);
+  const { patch, problems, open, edit } = useContext(Actions);
   const { deleteElements } = useReactFlow();
   const b = BLOCKS[data.type];
   const g: GNode = { ...data, id };
@@ -62,7 +62,7 @@ export const BlockNode = memo(({ id, data, selected }: NodeProps<BlockNodeT>) =>
       <button className="remove nodrag" aria-label={`Delete ${title}`} title="Delete block" onClick={() => void deleteElements({ nodes: [{ id }] })}>
         <svg viewBox="0 0 10 10" width="8" height="8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M1.5 1.5L8.5 8.5M8.5 1.5L1.5 8.5" /></svg>
       </button>
-      <header title={b.help} onDoubleClick={data.group ? () => open(id) : undefined}><span>{title}</span><Icon type={data.type} choice={data.choice ?? b.choice?.options[0]} /></header>
+      <header title={b.help} onDoubleClick={data.group ? () => open(id) : data.type === 'code' ? () => edit(id) : undefined}><span>{title}</span><Icon type={data.type} choice={data.choice ?? b.choice?.options[0]} /></header>
       {(ins.length > 0 || outs.length > 0) && (
         <div className="ports">
           <div>{ins.map((p) => <div className="row" key={p.id}><Handle type="target" position={Position.Left} id={p.id} />{!io && p.label}</div>)}</div>
@@ -79,6 +79,7 @@ export const BlockNode = memo(({ id, data, selected }: NodeProps<BlockNodeT>) =>
         <textarea className="nodrag nowheel nopan" aria-label="Faust code" spellCheck={false} value={data.code ?? ''} rows={Math.min(16, Math.max(6, (data.code ?? '').split('\n').length))}
           onChange={(e) => patch(id, { code: e.target.value })} />
       )}
+      {data.type === 'code' && <button className="enter nodrag" onClick={() => edit(id)}>Open large editor</button>}
       {knobs.map((kb) => <KnobRow key={kb.id} node={id} kb={kb} />)}
       {data.group && <button className="enter nodrag" onClick={() => open(id)}>Open</button>}
       {problem && <p className="problem">{problem}</p>}
