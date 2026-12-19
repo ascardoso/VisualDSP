@@ -46,11 +46,10 @@ export function Scope({ analyser, label, playing }: { analyser: AnalyserNode; la
   return (
     <section className="scope">
       <div className="scope-head">
-        <span>{label ?? 'Output'}</span><span ref={read} className="val" />
+        <span className="what">{label ?? <>Output <small>Click a wire to see its signal</small></>}</span><span ref={read} className="val" />
         <button onClick={() => setMode(mode === 'wave' ? 'spectrum' : 'wave')}>{mode === 'wave' ? 'Show spectrum' : 'Show wave'}</button>
       </div>
       <canvas ref={ref} />
-      {!label && <p className="hint">Click any wire between two blocks to see its signal here.</p>}
     </section>
   );
 }
