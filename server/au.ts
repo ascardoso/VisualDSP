@@ -4,7 +4,9 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Patch } from '../src/compile.ts';
-import { program, slug, type OutKnob } from '../src/export.ts';
+import { BLOCKS } from '../src/blocks.ts';
+import { program, slug, type Card, type OutKnob } from '../src/export.ts';
+import { iconOf, lines } from '../src/icons.ts';
 import { UNIVERSAL, effectOf, faustTools, replaceBundle, sh } from './native.ts';
 
 const MAKER = 'FstB', BRAND = 'Faust Blocks';
@@ -20,8 +22,13 @@ export function fourLetters(name: string) {
   for (let i = 0; i < 3; i++) { s += abc[h % 36]; h = Math.floor(h / 36); }
   return s;
 }
+// Names shown on the panel keep their accents.
+const utf8 = (s: string) => JSON.stringify(Buffer.from(s.replace(/[\x00-\x1f\x7f]/g, ' ')).toString('utf8'));
 const c = (s: string) => JSON.stringify(s.replace(/[^\x20-\x7e]/g, '')), xml = (s: string) => s.replace(/[&<>]/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[x]!);
 const num = (v: number) => { const s = String(Number(v.toPrecision(9))); return `${/[.e]/.test(s) ? s : `${s}.0`}f`; };
+// The block colours from style.css.
+const COLORS = { Source: '0xe3b04b', Shape: '0x7cc0a4', Math: '0xa9b4c0', Effect: '0x86aee0', Patch: '0xdd8f7a' };
+const icon = (b: Card) => iconOf(b.type, b.choice).map((s) => (s.look?.[0] ?? 's') + lines(s.d).map((l) => l.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join('')).join('')).join(';');
 const title = (k: OutKnob) => { const s = k.name.replace(/_/g, ' '); return s[0].toUpperCase() + s.slice(1); };
 
 export async function buildAU(patch: Patch, root: string, outDir = join(root, 'exports/au')) {
@@ -45,16 +52,21 @@ export async function buildAU(patch: Patch, root: string, outDir = join(root, 'e
 #define AU_TYPE '${type}'
 #define AU_SUBTYPE '${subtype}'
 #define AU_MANUFACTURER '${MAKER}'
-struct Knob { const char* name; const char* label; float min, max, value; AudioUnitParameterUnit unit; const char* unitName; bool log; };
+#define PANEL_ID ${name.replaceAll('-', '_')}
+#define PANEL_CLASS "FaustBlocksFactory_${name.replaceAll('-', '_')}"
+#define PANEL_TITLE ${utf8(shown)}
+#include "panel.h"
 static const Knob PARAMS[] = {
-${p.knobs.map((k) => `  { ${c(k.name)}, ${c(title(k))}, ${num(k.min)}, ${num(k.max)}, ${num(k.value)}, kAudioUnitParameterUnit_${k.unit ? UNITS[k.unit] ?? 'CustomUnit' : 'Generic'}, ${c(k.unit ?? '')}, ${!!k.log} },\n`).join('')}  { "", "", 0, 0, 0, kAudioUnitParameterUnit_Generic, "", false } };
+${p.knobs.map((k) => `  { ${c(k.name)}, ${c(title(k))}, ${utf8(k.label)}, ${num(k.min)}, ${num(k.max)}, ${num(k.value)}, kAudioUnitParameterUnit_${k.unit ? UNITS[k.unit] ?? 'CustomUnit' : 'Generic'}, ${c(k.unit ?? '')}, ${!!k.log} },\n`).join('')}  { "", "", "", 0, 0, 0, kAudioUnitParameterUnit_Generic, "", false } };
+${p.cards.map((b, i) => `static const int CARD${i}[] = { ${[...b.knobs, -1].join(', ')} };\n`).join('')}static const Card CARDS[] = {
+${p.cards.map((b, i) => `  { ${utf8(b.title)}, ${COLORS[BLOCKS[b.type].group]}, ${c(icon(b))}, CARD${i}, ${b.type === 'adsr' && b.knobs.length === 4} },\n`).join('')}  { "", 0, "", nullptr, false } };
 `);
-    await cp(join(root, 'server/au/au.cpp'), join(work, 'au.cpp'));
+    for (const f of ['au.cpp', 'panel.h', 'panel.mm']) await cp(join(root, 'server/au', f), join(work, f));
     const bundle = `${name}.component`;
     await mkdir(join(work, bundle, 'Contents/MacOS'), { recursive: true });
     // Everything but the entry point stays hidden: two of these plugins can share one process.
-    await sh('clang++', [...UNIVERSAL, '-fno-finite-math-only', '-fvisibility=hidden', '-fvisibility-inlines-hidden', '-DFAUSTFLOAT=float', '-I', work, '-I', include, '-I', lib,
-      '-framework', 'AudioToolbox', '-framework', 'CoreFoundation', '-bundle', 'au.cpp', '-o', join(bundle, 'Contents/MacOS', name)], work);
+    await sh('clang++', [...UNIVERSAL, '-fno-finite-math-only', '-fvisibility=hidden', '-fvisibility-inlines-hidden', '-fobjc-arc', '-DFAUSTFLOAT=float', '-I', work, '-I', include, '-I', lib,
+      '-framework', 'AudioToolbox', '-framework', 'CoreFoundation', '-framework', 'Cocoa', '-bundle', 'au.cpp', 'panel.mm', '-o', join(bundle, 'Contents/MacOS', name)], work);
     await writeFile(join(work, bundle, 'Contents/Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>

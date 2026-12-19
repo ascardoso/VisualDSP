@@ -2,6 +2,7 @@
 // config.h, voice.h and (for synths) effect.h are generated for each patch.
 #include <AudioToolbox/AudioToolbox.h>
 #include <CoreMIDI/CoreMIDI.h>
+#include <dlfcn.h>
 #include <os/lock.h>
 #include <algorithm>
 #include <atomic>
@@ -37,12 +38,7 @@ std::string plain(const char* s) {
     for (; *s; s++) o += isalnum((unsigned char)*s) ? (char)tolower(*s) : '_';
     return o;
 }
-// Stays the same when blocks are added or removed, so saved songs keep their automation.
-AudioUnitParameterID paramID(int i) {
-    uint32_t h = 2166136261u;
-    for (const char* c = PARAMS[i].name; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
-    return h & 0x7fffffff;
-}
+AudioUnitParameterID paramID(int i) { return idOf(PARAMS[i].name); }
 int paramIndex(AudioUnitParameterID id) {
     for (int i = 0; i < kParams; i++) if (paramID(i) == id) return i;
     return -1;
@@ -186,7 +182,17 @@ struct Plugin {
 };
 Plugin* P(void* s) { return static_cast<Plugin*>(s); }
 
-constexpr bool hasInput = USES_INPUT;
+constexpr bool hasInput = USES_INPUT, hasPanel = POLY || kParams > 0;
+
+/** Tells the host where the window's code is: this same bundle, wherever it was loaded from. */
+OSStatus panelInfo(AudioUnitCocoaViewInfo* out) {
+    Dl_info me; if (!dladdr((const void*)PARAMS, &me) || !me.dli_fname) return kAudioUnitErr_InvalidProperty;
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(nullptr, (const UInt8*)me.dli_fname, strlen(me.dli_fname), false);
+    for (int i = 0; url && i < 3; i++) { CFURLRef up = CFURLCreateCopyDeletingLastPathComponent(nullptr, url); CFRelease(url); url = up; } // Contents/MacOS/name
+    if (!url) return kAudioUnitErr_InvalidProperty;
+    out->mCocoaAUViewBundleLocation = url; out->mCocoaAUViewClass[0] = CFStringCreateWithCString(nullptr, PANEL_CLASS, kCFStringEncodingUTF8);
+    return noErr;
+}
 
 AudioStreamBasicDescription format(double rate, UInt32 ch) {
     return { rate, kAudioFormatLinearPCM, kAudioFormatFlagsNativeFloatPacked | kAudioFormatFlagIsNonInterleaved, 4, 1, 4, ch, 32, 0 };
@@ -223,6 +229,7 @@ OSStatus GetPropertyInfo(void* s, AudioUnitPropertyID id, AudioUnitScope scope, 
         case kAudioUnitProperty_LastRenderError: n = sizeof(OSStatus); break;
         case kAudioUnitProperty_PresentPreset: n = sizeof(AUPreset); w = true; break;
         case kAudioUnitProperty_HostCallbacks: n = sizeof(HostCallbackInfo); w = true; break;
+        case kAudioUnitProperty_CocoaUI: if (!hasPanel) return kAudioUnitErr_InvalidProperty; n = sizeof(AudioUnitCocoaViewInfo); break;
         case kAudioUnitProperty_BypassEffect:
             if (!hasInput || POLY) return kAudioUnitErr_InvalidProperty;
             n = sizeof(UInt32); w = true; break;
@@ -303,6 +310,7 @@ OSStatus GetProperty(void* s, AudioUnitPropertyID id, AudioUnitScope scope, Audi
             i.flags = kAudioUnitParameterFlag_IsReadable | kAudioUnitParameterFlag_IsWritable | kAudioUnitParameterFlag_HasCFNameString | kAudioUnitParameterFlag_CFNameRelease | (k.log ? kAudioUnitParameterFlag_DisplayLogarithmic : 0);
             break;
         }
+        case kAudioUnitProperty_CocoaUI: return panelInfo((AudioUnitCocoaViewInfo*)out);
         case kAudioUnitProperty_Latency: *(Float64*)out = 0; break;
         case kAudioUnitProperty_TailTime: *(Float64*)out = 10; break;
         case kAudioUnitProperty_SupportedNumChannels: { auto* c = (AUChannelInfo*)out; c[0] = { (SInt16)(hasInput ? 2 : 0), 2 }; if (need > sizeof *c) c[1] = { 1, 2 }; break; }

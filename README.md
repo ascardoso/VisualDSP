@@ -85,7 +85,8 @@ If you change Max's sample rate, reopen the patch: the external reads the rate o
 
 Click **Install** after exporting, then restart your music app and look under Audio Units for **Faust Blocks**. Patches with a Note block become instruments, patches with only Audio In become effects, and patches with neither become instruments that sound all the time. Synths respond to pitch bend (±2 semitones) and the sustain pedal.
 
-- Your music app shows its standard sliders. There is no custom panel yet.
+- The plugin has its own panel, built from your patch: one card per block, left to right as you placed them, and a small keyboard on synths. Drag a knob up or down, hold Shift for fine steps, and double-click to go back to the exported value. Lower on a key plays louder.
+- Menu choices, such as saw or square, are fixed when you export. The panel shows the one you picked in the block's icon.
 - A plugin is identified by its patch name. Exporting under the same name replaces it; a new name makes a new plugin.
 - To uninstall, delete its `.component` from `~/Library/Audio/Plug-Ins/Components`.
 
@@ -129,13 +130,14 @@ This type-checks the project and writes a static version to `dist/`. That versio
 | `server/plugin.ts` | Local endpoints behind the two native export buttons |
 | `server/max.ts` | Builds Max externals |
 | `server/au.ts`, `server/au/au.cpp` | Builds Audio Units; the C++ is the plugin itself |
+| `server/au/panel.mm` | The plugin's own window, drawn with macOS's native tools |
 
-To add a block, add an entry to `src/blocks.ts` and an icon to `src/Icon.tsx`.
+To add a block, add an entry to `src/blocks.ts` and an icon to `src/icons.ts`.
 
 ## Not there yet
 
 - VST3 plugins. They need Steinberg's VST3 SDK, and could reuse most of the Audio Unit code.
-- Custom plugin panels.
+- Menu choices, such as the oscillator shape, that you can change inside a plugin.
 - Hardware boards such as the Daisy. The Delay block reserves about 1 MB per delay, which would need trimming first.
 
 ## Built with

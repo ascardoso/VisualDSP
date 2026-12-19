@@ -9,6 +9,7 @@ import FaustModule from '../node_modules/@grame/faustwasm/libfaust-wasm/libfaust
 import { compile, inspectSource, readIface, type Patch } from '../src/compile.ts';
 import { program } from '../src/export.ts';
 import { flatten, groupAt } from '../src/group.ts';
+import { ICONS, lines } from '../src/icons.ts';
 import { maxpat } from '../src/maxpat.ts';
 import { PATCHES } from '../src/patches.ts';
 import { buildAU } from '../server/au.ts';
@@ -59,6 +60,25 @@ test('the Max demo patch only wires objects that exist, and sets every knob', ()
   }
 });
 
+test('a panel has every knob once, on its own block, in patch order', () => {
+  for (const p of [PATCHES[0], PATCHES[1], groupAt(PATCHES[0], [], ['echo', 'fb'], 'g', 'Echo')]) {
+    const { cards, knobs } = program(p);
+    assert.deepEqual(cards.flatMap((c) => c.knobs).sort((a, b) => a - b), knobs.map((_, i) => i));
+    assert.equal(new Set(cards.map((c) => c.title)).size, cards.length);
+  }
+  assert.deepEqual(program(PATCHES[1]).cards.map((c) => c.title), ['Delay', 'Filter', 'Gain', 'Drive', 'Mix', 'Reverb']);
+  const { cards, knobs } = program(PATCHES[0]);
+  assert.equal(knobs[cards.find((c) => c.title === 'Envelope 2')!.knobs[0]].name, 'envelope_2_attack');
+  assert.ok(program(groupAt(PATCHES[0], [], ['echo', 'fb'], 'g', 'Echo')).cards.some((c) => c.title === 'Echo: Delay'));
+});
+
+test('every icon can be drawn outside the browser and stays on its grid', () => {
+  for (const [name, shapes] of Object.entries(ICONS)) for (const s of shapes) for (const l of lines(s.d)) {
+    assert.ok(l.length > 1, name);
+    for (const [x, y] of l) assert.ok(x >= 0 && x <= 24 && y >= 0 && y <= 16, `${name}: ${x}, ${y}`);
+  }
+});
+
 const root = new URL('..', import.meta.url).pathname.replace(/%20/g, ' ');
 const bin = join(root, 'tools/faust/bin/faust');
 for (const i of [0, 1, 2]) {
@@ -104,5 +124,10 @@ for (const i of [0, 1, 2]) {
     assert.equal(both.length, N * 4);
     differ('Audio Unit', both.subarray(0, N * 2));
     differ('Audio Unit restored', both.subarray(N * 2));
+
+    // Its panel: every knob moves its own parameter, hosts hear about it, and the keys play.
+    execFileSync('clang++', ['-std=c++17', '-fobjc-arc', '-framework', 'Cocoa', '-framework', 'AudioToolbox', join(root, 'test/panelhost.mm'), '-o', 'panelhost'], { cwd: dir });
+    const panel = JSON.parse(execFileSync(join(dir, 'panelhost'), [...exe(au), join(dir, 'panel.png')], { encoding: 'utf8' }));
+    assert.equal(panel.knobs, prog.knobs.length);
   });
 }
