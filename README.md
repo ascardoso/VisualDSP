@@ -2,6 +2,8 @@
 
 A visual language for building instruments and audio effects. You wire blocks together in the browser and hear the result as you go. Underneath, every patch is a [Faust](https://faust.grame.fr) program, so it can leave the app as Faust source, a Max external or an Audio Unit plugin.
 
+**[Try it in your browser](https://ascardoso.github.io/VisualDSP/)**, with nothing to install. To export Max externals and plugins, run it on your Mac as described below.
+
 ## Run it
 
 You need [Node.js](https://nodejs.org) (developed with version 24).
@@ -113,7 +115,7 @@ The tests cover the compiler, groups and exports. When the desktop Faust is pres
 npm run build
 ```
 
-This type-checks the project and writes a static version to `dist/`. That version has everything except the Max and plugin exports.
+This type-checks the project and writes a static version to `dist/`. That version has everything except the Max and plugin exports. Every push to `main` is tested, built and published to GitHub Pages by `.github/workflows/pages.yml`.
 
 | File | Role |
 | --- | --- |

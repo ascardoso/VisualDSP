@@ -344,6 +344,7 @@ export function App() {
             ))}
             {!library.length && <p>Group some blocks, then add the group here to reuse it.</p>}
           </div>
+          <p className="about"><a href="https://github.com/ascardoso/VisualDSP" target="_blank" rel="noreferrer">Source</a>{import.meta.env.PROD && <> · <a href="./licenses.txt" target="_blank">Licenses</a></>}</p>
         </nav>
         <main className="canvas" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { const t = e.dataTransfer.getData('block'); if (t) add(t, { x: e.clientX, y: e.clientY }); }}>
           <ReactFlow key={at} nodes={nodes} edges={shownEdges} nodeTypes={nodeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={connect}

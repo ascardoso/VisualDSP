@@ -105,3 +105,4 @@ footer { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 3f
 .piano .down { background: var(--source); color: #1b1e22; }
 @media (max-width: 800px) { .keys-head { flex-wrap: wrap; } footer { grid-template-columns: 1fr; } .scope { display: none; } }
 .built .go { background: var(--source); border-color: var(--source); color: #17191c; font-weight: 600; }
+.about a { color: var(--dim); }
