@@ -1,0 +1,145 @@
+# Faust Blocks
+
+A visual language for building instruments and audio effects. You wire blocks together in the browser and hear the result as you go. Underneath, every patch is a [Faust](https://faust.grame.fr) program, so it can leave the app as Faust source, a Max external or an Audio Unit plugin.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) (developed with version 24).
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Then open http://localhost:5199 and click **Start audio**. The **Examples** menu has a polyphonic synth, a dub echo, and a wavefolder written in a Code block.
+
+Chrome is the best choice if you want to play from a MIDI keyboard: Safari has no MIDI support. You can always use the on-screen piano instead.
+
+## Make a patch
+
+- **Add a block:** click it in the palette, or drag it onto the canvas.
+- **Connect blocks:** drag from an output on the right of one block to an input on the left of another. Several wires into one input are added together.
+- **Control a knob with a signal:** wire into the jack beside it. Double-click a knob to reset it.
+- **See a signal:** click a wire. The scope shows its waveform or spectrum. With no wire picked, it shows the patch's output.
+- **Delete:** use the × on a block, or select something and press Delete.
+- **Undo and redo:** Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z.
+- **Feed an effect:** Audio In plays a built-in drum loop. **Load audio file** swaps in your own.
+- **Play:** use the A to ; keys, the on-screen piano, or **Connect MIDI**. Z and X change the octave.
+
+The patch you are working on is kept in the browser. Use **Save** and **Open** to keep patches as `.json` files.
+
+### Blocks
+
+| Family | Blocks |
+| --- | --- |
+| Source | Note, Audio In, Oscillator, Noise, LFO |
+| Shape | Envelope, Filter, Gain, Drive |
+| Math | Add, Multiply, Range, Transpose, Value |
+| Effect | Delay, Reverb, Mix, Pan |
+| Patch | Code, Voice Mix, Output, and Inlet and Outlet for use inside groups |
+
+**Notes and voices.** A patch with a Note block plays 8 voices. Blocks before **Voice Mix** run once per voice. Blocks after it run once for all voices, which is where echoes and reverbs belong.
+
+**Feedback.** You can wire a loop. The wire that closes it is dashed and marked z⁻¹, because it carries a one-sample delay.
+
+### Groups
+
+Select several blocks and press Cmd/Ctrl+G to turn them into one. Double-click a group to open it, choose which inner knobs appear on it, and use **Add to My blocks** to reuse it in other patches. Shift+Cmd/Ctrl+G ungroups.
+
+### Code blocks
+
+A Code block holds your own Faust. The inputs and outputs of `process` become jacks, and its sliders become knobs:
+
+```faust
+process(x) = x * hslider("amount", 1, 0, 4, 0.01) : ma.tanh;
+```
+
+`stdfaust.lib` is already imported.
+
+## Export
+
+| Button | You get | Where |
+| --- | --- | --- |
+| Export .dsp | Faust source | Browser download |
+| Export for Max | An external for Max, plus a demo patch | `exports/max/<name>/` |
+| Export plugin | An Audio Unit for GarageBand, Logic, REAPER and others | `exports/au/<name>/` |
+
+Exported knobs get readable names, such as `time` or `envelope_2_attack`, and start where you left them.
+
+The Max and plugin exports compile C++ on your Mac, so they only work on macOS, with the app running through `npm run dev`. They also need the [native tools](#native-tools).
+
+### Max
+
+Open the demo patch next to the external to try it. Set knobs with messages such as `time 375`. Synths also take MIDI notes as `midievent 144 <pitch> <velocity>`.
+
+Max finds the external when it sits in the same folder as your patch. To use it everywhere, copy the `.mxo` into `Documents/Max 8/Library` or `Documents/Max 9/Library`.
+
+If you change Max's sample rate, reopen the patch: the external reads the rate only when it is created.
+
+### Audio Unit
+
+Click **Install** after exporting, then restart your music app and look under Audio Units for **Faust Blocks**. Patches with a Note block become instruments, patches with only Audio In become effects, and patches with neither become instruments that sound all the time. Synths respond to pitch bend (±2 semitones) and the sustain pedal.
+
+- Your music app shows its standard sliders. There is no custom panel yet.
+- A plugin is identified by its patch name. Exporting under the same name replaces it; a new name makes a new plugin.
+- To uninstall, delete its `.component` from `~/Library/Audio/Plug-Ins/Components`.
+
+### Sharing
+
+Exports run on Apple silicon and Intel, but they are not signed with an Apple developer certificate. Another Mac will probably block them at first.
+
+## Native tools
+
+The Max and plugin exports need three things:
+
+1. Apple's command line tools: `xcode-select --install`
+2. [Faust 2.95.5](https://github.com/grame-cncm/faust/releases) for macOS. Copy its `bin`, `include` and `share` folders into `tools/faust/`.
+3. For Max only, [max-sdk-base](https://github.com/Cycling74/max-sdk-base), cloned into `tools/max-sdk-base/`. Developed with commit `c03a292`.
+
+Nothing is installed system-wide. Keep the desktop Faust version in step with the one inside `@grame/faustwasm`, so exports sound like the app.
+
+## Develop
+
+```bash
+npm test
+```
+
+The tests cover the compiler, groups and exports. When the desktop Faust is present, they also build each example as C++ and as an Audio Unit, play both, and check that the sound matches the app's. Without it, those tests are skipped.
+
+```bash
+npm run build
+```
+
+This type-checks the project and writes a static version to `dist/`. That version has everything except the Max and plugin exports.
+
+| File | Role |
+| --- | --- |
+| `src/blocks.ts` | The block library: each block's jacks, knobs and Faust expression |
+| `src/compile.ts` | Turns a patch into one Faust program |
+| `src/group.ts` | Groups, and flattening them before compiling |
+| `src/engine.ts` | Compiles Faust in the browser and plays it, crossfading between versions |
+| `src/export.ts` | Prepares a patch for export, with readable knob names |
+| `src/maxpat.ts` | Writes the Max demo patch |
+| `src/App.tsx`, `src/BlockNode.tsx` | The editor |
+| `server/plugin.ts` | Local endpoints behind the two native export buttons |
+| `server/max.ts` | Builds Max externals |
+| `server/au.ts`, `server/au/au.cpp` | Builds Audio Units; the C++ is the plugin itself |
+
+To add a block, add an entry to `src/blocks.ts` and an icon to `src/Icon.tsx`.
+
+## Not there yet
+
+- VST3 plugins. They need Steinberg's VST3 SDK, and could reuse most of the Audio Unit code.
+- Custom plugin panels.
+- Hardware boards such as the Daisy. The Delay block reserves about 1 MB per delay, which would need trimming first.
+
+## Built with
+
+[Faust](https://faust.grame.fr) and [faustwasm](https://github.com/grame-cncm/faustwasm), [React Flow](https://reactflow.dev), React and Vite.
+
+## License
+
+[MIT](LICENSE). This covers the code in this project. Faust, faustwasm and the Max SDK keep their own licenses; faustwasm, which the app uses to compile Faust in the browser, is LGPL-2.1.
