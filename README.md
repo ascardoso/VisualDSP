@@ -53,6 +53,12 @@ The patch you are working on is kept in the browser. Use **Save** and **Open** t
 
 Select several blocks and press Cmd/Ctrl+G to turn them into one. Double-click a group to open it, choose which inner knobs appear on it, and use **Add to My blocks** to reuse it in other patches. Shift+Cmd/Ctrl+G ungroups.
 
+### Designs as blocks
+
+The palette lists your designs and the examples under **Designs**. Click one, or drag it in, to add a copy of it as a single block: wire Poly synth into Dub echo, and Dub echo into Output. A design's Audio In becomes the jacks on the left, its Output the jacks on the right. The block is a group, so you can open it, choose its knobs or ungroup it.
+
+It is a copy: later changes to the design do not reach it. A patch can hold one synth, followed by as many effects as you like.
+
 ### Code blocks
 
 A Code block holds your own Faust. The inputs and outputs of `process` become jacks, and its sliders become knobs:

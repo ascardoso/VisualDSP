@@ -66,7 +66,7 @@ function emit(g: Graph, probe: Port | null | undefined, withProbe: boolean, blan
   const outputs = g.nodes.filter((n) => n.type === 'output');
   const mixes = g.nodes.filter((n) => n.type === 'voicemix');
   if (outputs.length !== 1) problems.push({ message: outputs.length ? 'Use a single Output block.' : 'Add an Output block to hear something.' });
-  if (mixes.length > 1) problems.push({ node: mixes[1].id, message: 'Use a single Voice Mix block.' });
+  if (mixes.length > 1) problems.push({ node: mixes[1].id, message: 'Only one Voice Mix per patch, so only one synth. Remove this one or the other.' });
   if (problems.length) return fail();
 
   /** Everything that feeds the given nodes, themselves included. */

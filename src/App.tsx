@@ -3,7 +3,7 @@ import { Background, Controls, Panel, ReactFlow, addEdge, useEdgesState, useNode
 import { BLOCKS, DEFAULT_CODE } from './blocks.ts';
 import { CodeEditor } from './CodeEditor.tsx';
 import { compile, knobPath, type GNode, type Patch, type Placed, type Wire } from './compile.ts';
-import { flatten, groupAt, knobsOf, ownerOf, scopeAt, titleOf, ungroupAt, updateIn, writeScope, type Tap } from './group.ts';
+import { asBlock, canBeBlock, flatten, groupAt, knobsOf, ownerOf, scopeAt, titleOf, ungroupAt, updateIn, writeScope, type Tap } from './group.ts';
 import { Actions, BlockNode, portsOf, type BlockData, type BlockNodeT } from './BlockNode.tsx';
 import { asDesign, byName, sync, uniqueName, type Design } from './designs.ts';
 import { Engine } from './engine.ts';
@@ -251,9 +251,12 @@ export function App() {
       if (tries && !flow.getNodes().every((n) => n.measured?.width)) setTimeout(fit, 30, tries - 1);
       else void flow.fitView({ padding: 0.12, maxZoom: 1.25 });
     };
-    setTimeout(fit, 50, 30);
+    // With nothing to fit, React Flow would wait and then move the first block away from where it was dropped.
+    if (p.nodes.length) setTimeout(fit, 50, 30);
+    else void flow.setViewport({ x: 0, y: 0, zoom: 1 });
   };
   const rename = () => { nameRef.current?.focus(); nameRef.current?.select(); };
+  const designBlocks = useMemo(() => [...designs.map((d) => ({ key: `design:${d.id}`, d: d as Patch })), ...PATCHES.map((d, i) => ({ key: `example:${i}`, d }))].map(({ key, d }) => ({ key, name: d.name, usable: canBeBlock(d) })), [designs]);
   const inMenu = designs.some((d) => d.id === graph.id);
   const toMenu = () => {
     const free = uniqueName(name, [...storedDesigns(), ...PATCHES].map((d) => d.name));
@@ -269,12 +272,15 @@ export function App() {
   };
   const add = (what: string, at?: { x: number; y: number }) => {
     const saved = what.startsWith('saved:') ? library.find((s) => s.name === what.slice(6)) : undefined;
-    const type = saved ? 'group' : what;
+    const design = what.startsWith('example:') ? PATCHES[Number(what.slice(8))] : what.startsWith('design:') ? storedDesigns().find((d) => d.id === what.slice(7)) : undefined;
+    const ready = saved ? structuredClone(saved.data) : design && asBlock(design);
+    if (!ready && what.includes(':')) return;
+    const type = ready ? 'group' : what;
     const box = document.querySelector('.canvas')!.getBoundingClientRect();
     const j = () => (Math.random() - 0.5) * 80;
     const position = flow.screenToFlowPosition(at ?? { x: box.x + box.width / 2 + j(), y: box.y + box.height / 2 + j() });
     const id = `${type}-${crypto.randomUUID().slice(0, 8)}`;
-    setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), { id, type: 'block', position, selected: true, data: saved ? structuredClone(saved.data) : { type, ...(type === 'code' ? { code: DEFAULT_CODE } : {}) } }]);
+    setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), { id, type: 'block', position, selected: true, data: ready ? { ...ready } : { type, ...(type === 'code' ? { code: DEFAULT_CODE } : {}) } }]);
   };
   const connect = useCallback((c: Connection) => setEdges((es) => addEdge(c, es)), [setEdges]);
 
@@ -385,6 +391,12 @@ export function App() {
               ))}
             </div>
           ))}
+          <div className="g-patch">
+            <h2>Designs</h2>
+            {designBlocks.map(({ key, name, usable }) => (
+              <button key={key} disabled={!usable} title={usable ? 'Add a copy of this design as one block' : 'This design needs an Output block first'} draggable={usable} onDragStart={(e) => e.dataTransfer.setData('block', key)} onClick={() => add(key)}><span>{name}</span><Icon type="group" /></button>
+            ))}
+          </div>
           <div className="g-patch">
             <h2>My blocks</h2>
             {library.map((s) => (

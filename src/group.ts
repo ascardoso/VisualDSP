@@ -201,3 +201,35 @@ export function ungroupAt(p: Patch, path: string[], gid: string): Patch {
     return `${name(rest.slice(0, cut))}${rest.slice(cut)}`;
   });
 }
+
+/** The sound of a design has to leave through one Output, outside any group, to be a block's output. */
+export const canBeBlock = (p: Patch) => p.nodes.some((n) => n.type === 'output') && flatten(p).graph.nodes.filter((n) => n.type === 'output').length === 1;
+
+/** A whole design as one block: its Audio In becomes jacks on the left, its Output jacks on the right. Null if canBeBlock says no. */
+export function asBlock(p: Patch): Omit<GNode, 'id'> | null {
+  if (!canBeBlock(p)) return null;
+  const inner = flatten(p).graph.nodes, out = p.nodes.find((n) => n.type === 'output')!;
+  const sources = p.nodes.filter((n) => n.type === 'audioin');
+  const jack = (type: 'inlet' | 'outlet', name: 'L' | 'R', at: Placed): Placed => ({ id: fresh(type), type, name, x: at.x, y: at.y + (name === 'R' ? 90 : 0) });
+  const ins = sources.length ? { L: jack('inlet', 'L', sources[0]), R: jack('inlet', 'R', sources[0]) } : null;
+  const outs = { L: jack('outlet', 'L', out), R: jack('outlet', 'R', out) };
+  // A synth without Voice Mix ends in separate voices. Mix them here, so what follows the block runs once for all of them.
+  const mix: Placed | null = inner.some((n) => n.type === 'note') && !inner.some((n) => n.type === 'voicemix') ? { id: fresh('voicemix'), type: 'voicemix', x: out.x, y: out.y } : null;
+  if (mix) { outs.L.x += 220; outs.R.x += 220; }
+
+  const wire = (from: Port, to: Port): Wire => ({ id: fresh('w'), from, to });
+  const wires: Wire[] = [];
+  const last = p.wires.filter((w) => w.to.node === out.id), stereo = last.some((w) => w.to.port === 'R');
+  for (const w of p.wires) {
+    const from = ins && sources.some((n) => n.id === w.from.node) ? { node: ins[w.from.port as 'L' | 'R'].id, port: 'out' } : w.from;
+    if (w.to.node !== out.id) { wires.push({ ...w, from }); continue; }
+    // Like the Output block, the left side feeds the right if nothing else does.
+    for (const side of stereo ? [w.to.port as 'L' | 'R'] : (['L', 'R'] as const)) wires.push(wire(from, mix ? { node: mix.id, port: side } : { node: outs[side].id, port: 'in' }));
+  }
+  if (mix) for (const side of ['L', 'R'] as const) wires.push(wire({ node: mix.id, port: side }, { node: outs[side].id, port: 'in' }));
+
+  const body = p.nodes.filter((n) => n !== out && n.type !== 'audioin');
+  const exposed = [...body].sort((a, b) => a.x - b.x).flatMap((n) => knobsOf(n).map((k) => ({ node: n.id, port: k.id })))
+    .filter((k) => !wires.some((w) => w.to.node === k.node && w.to.port === k.port)).map((k) => `${k.node}/${k.port}`).slice(0, 6);
+  return { type: 'group', name: p.name, group: structuredClone({ nodes: [...body, ...(ins ? [ins.L, ins.R] : []), ...(mix ? [mix] : []), outs.L, outs.R], wires, exposed }) };
+}
