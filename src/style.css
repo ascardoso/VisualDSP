@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
   --bg: #1b1e22; --panel: #24282d; --block: #2d3238; --line: #3d444c; --text: #e6e8ea; --dim: #a3abb3;
-  --source: #e3b04b; --shape: #7cc0a4; --math: #a9b4c0; --effect: #86aee0; --patch: #dd8f7a; --bad: #ff8f80;
+  --source: #e3b04b; --shape: #7cc0a4; --math: #a9b4c0; --effect: #86aee0; --patch: #dd8f7a; --musickit: #b9a0e8; --bad: #ff8f80;
   font: 13px/1.4 system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -13,7 +13,7 @@ button:disabled { opacity: .45; cursor: default; }
 button[aria-pressed=true] { border-color: var(--source); }
 :focus-visible { outline: 2px solid var(--effect); outline-offset: 1px; }
 input[type=range] { accent-color: var(--dim); }
-.app { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) 150px / 138px minmax(0, 1fr); }
+.app { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) 150px / 156px minmax(0, 1fr); }
 .bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .name { width: 150px; background: none; border: 1px solid transparent; border-radius: 5px; padding: 4px 6px; font-weight: 600; font-size: 15px; }
 .name:hover, .name:focus { border-color: var(--line); background: var(--bg); }
@@ -29,7 +29,7 @@ input[type=range] { accent-color: var(--dim); }
 .palette button { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; margin-bottom: 3px; padding: 3px 8px; text-align: left; cursor: grab; }
 .palette .added { animation: added 2.5s ease-out; }
 @keyframes added { 0%, 50% { background: var(--c); border-color: var(--c); color: #1b1e22; } }
-.g-source { --c: var(--source); } .g-shape { --c: var(--shape); } .g-math { --c: var(--math); } .g-effect { --c: var(--effect); } .g-patch { --c: var(--patch); }
+.g-source { --c: var(--source); } .g-shape { --c: var(--shape); } .g-math { --c: var(--math); } .g-effect { --c: var(--effect); } .g-patch { --c: var(--patch); } .g-musickit { --c: var(--musickit); }
 .canvas { position: relative; min-width: 0; }
 .built { position: absolute; z-index: 6; top: 12px; right: 12px; width: 330px; max-height: calc(100% - 24px); overflow: auto; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; user-select: text; }
 .built h3 { margin: 0 0 6px; font-size: 15px; } .built p { margin: 6px 0; } .built .warn { color: var(--source); }

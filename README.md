@@ -16,7 +16,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5199 and click **Start audio**. The **Designs** menu has a polyphonic synth, a dub echo, and a wavefolder written in a Code block.
+Then open http://localhost:5199 and click **Start audio**. The **Designs** menu has a polyphonic synth, a dub echo, a wavefolder written in a Code block, and three synths made of MusicKit blocks.
 
 Chrome is the best choice if you want to play from a MIDI keyboard: Safari has no MIDI support. You can always use the on-screen piano instead.
 
@@ -44,10 +44,13 @@ The patch you are working on is kept in the browser. Use **Save** and **Open** t
 | Math | Add, Multiply, Range, Transpose, Value |
 | Effect | Delay, Reverb, Mix, Pan |
 | Patch | Code, Voice Mix, Output, and Inlet and Outlet for use inside groups |
+| MusicKit | Table Osc, Raw Osc, Tick Noise, Attack-Release, Glide, Follower, Burst Switch, Sample Delay, String Tuning, Brightness, One-Pole, One-Zero, Allpass, Biquad, Table Shaper, Multiply-Add, Scale-Add |
 
 **Notes and voices.** A patch with a Note block plays 8 voices. Blocks before **Voice Mix** run once per voice. Blocks after it run once for all voices, which is where echoes and reverbs belong.
 
 **Feedback.** You can wire a loop. The wire that closes it is dashed and marked z⁻¹, because it carries a one-sample delay.
+
+**MusicKit blocks.** These are the building blocks of the NeXT MusicKit's instruments, rewritten in Faust. They mix freely with the others. Hover over one to see what it does and which of the original unit generators it stands for. They calculate in floating point, so they sound close to the originals but not identical. The rest of the 33 unit generators have the same job as a block in another family: scaleUG is Gain, interpUG is Mix, and so on.
 
 ### Groups
 
@@ -145,6 +148,7 @@ This type-checks the project and writes a static version to `dist/`. That versio
 | File | Role |
 | --- | --- |
 | `src/blocks.ts` | The block library: each block's jacks, knobs and Faust expression |
+| `src/musickit.ts` | The Faust functions behind the MusicKit blocks |
 | `src/compile.ts` | Turns a patch into one Faust program |
 | `src/group.ts` | Groups, and flattening them before compiling |
 | `src/engine.ts` | Compiles Faust in the browser and plays it, crossfading between versions |

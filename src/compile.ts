@@ -1,4 +1,5 @@
 import { BLOCKS } from './blocks.ts';
+import { MUSICKIT } from './musickit.ts';
 
 export type CodeKnob = { id: string; label: string; min: number; max: number; init: number; step: number; unit?: string };
 export type Iface = { ins: string[]; outs: string[]; knobs: CodeKnob[] };
@@ -117,6 +118,7 @@ function emit(g: Graph, probe: Port | null | undefined, withProbe: boolean, blan
     sliders.get(key)!.sections.add(where);
   };
   const envs = new Map<string, string>();
+  let musickit = false;
 
   const section = (name: string, root: string, tapHere: Port | null, args: string[], stop?: string, passProbe?: string) => {
     const defs: string[] = [];
@@ -154,6 +156,7 @@ function emit(g: Graph, probe: Port | null | undefined, withProbe: boolean, blan
         if (wired === null) slider(id, kb.id, name);
         inputs[kb.id] = wired ?? `(hslider("${named ? named.knob(id, kb.id) : `v:${v}/${kb.id}`}${kb.unit ? ` [unit:${kb.unit}]` : ''}", ${num(init)}, ${num(kb.min)}, ${num(kb.max)}, ${num(kb.step)}) : knob)`;
       }
+      if (b.group === 'MusicKit') musickit = true;
       let body: string;
       if (id === stop) body = 'mixL, mixR';
       else if (n.type === 'note') body = 'nentry("freq", 440, 20, 20000, 0.01), button("gate"), nentry("gain", 0.5, 0, 1, 0.01)';
@@ -196,7 +199,7 @@ function emit(g: Graph, probe: Port | null | undefined, withProbe: boolean, blan
   } else {
     parts.push(section('patch', out, tap, usesInput ? ['inL', 'inR'] : []), `process = patch : ${finish};`);
   }
-  const source = [poly ? 'declare options "[midi:on][nvoices:8]";' : '', PRELUDE, ...envs.values(), ...parts].filter(Boolean).join('\n') + '\n';
+  const source = [poly ? 'declare options "[midi:on][nvoices:8]";' : '', PRELUDE, musickit ? MUSICKIT : '', ...envs.values(), ...parts].filter(Boolean).join('\n') + '\n';
   return { ok: true, problems, source, poly, usesInput, feedback: [...feedback],
     sliders: [...sliders.values()].map(({ node, knob }) => ({ node, knob })),
     shared: [...sliders.values()].filter((s) => s.sections.size > 1).map(({ node, knob }) => ({ node, knob })) };

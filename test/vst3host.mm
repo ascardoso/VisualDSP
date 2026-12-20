@@ -110,7 +110,7 @@ static void panel(Plug& p, const char* picture) {
         V::String128 text; OK(p.knobs->getParamStringByValue(id, 1, text)); double v; OK(p.knobs->getParamValueByString(id, text, v)); CHECK(std::fabs(v - 1) < 0.01);
         OK(p.knobs->setParamNormalized(id, was[m[0]]));
     }
-    CHECK(p.begins == (int)list.size() * 2 && p.ends == p.begins && p.moves >= p.begins); p.edits.clear();
+    CHECK(p.begins == (int)list.size() * 2 && p.ends == p.begins && p.moves >= (int)list.size() * 2); p.edits.clear();
 
     float note = 0;
     if (boards.count) {

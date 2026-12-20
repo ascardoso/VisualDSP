@@ -99,4 +99,84 @@ with {
       rv.L > out.L
       rv.R > out.R`),
   },
+  {
+    name: 'MusicKit wave',
+    nodes: [
+      { id: 'note', type: 'note', x: 0, y: 60 },
+      { id: 'env', type: 'mkar', x: 220, y: 120, values: { a: 0.01, r: 0.6 } },
+      { id: 'osc', type: 'mkosc', x: 440, y: 0, choice: 'saw' },
+      { id: 'br', type: 'mkbright', x: 660, y: 40, values: { b: 0.4 } },
+      { id: 'lvl', type: 'amp', x: 880, y: 40, values: { level: 0.4 } },
+      { id: 'vm', type: 'voicemix', x: 1100, y: 40 },
+      { id: 'out', type: 'output', x: 1320, y: 40 },
+    ],
+    wires: w(`note.gate > env.gate
+      note.vel > env.level
+      note.pitch > osc.hz
+      env.out > osc.amp
+      osc.out > br.in
+      br.out > lvl.in
+      lvl.out > vm.L
+      vm.L > out.L`),
+  },
+  {
+    name: 'MusicKit FM',
+    nodes: [
+      { id: 'note', type: 'note', x: 0, y: 140 },
+      { id: 'menv', type: 'mkar', x: 220, y: 0, values: { a: 0.005, r: 0.9 } },
+      { id: 'cenv', type: 'mkar', x: 220, y: 270, values: { a: 0.005, r: 0.7 } },
+      { id: 'mod', type: 'mkosc', x: 440, y: 0, values: { ratio: 2 } },
+      { id: 'idx', type: 'mkmuladd', x: 660, y: 0, values: { times: 2, plus: 1 } },
+      { id: 'car', type: 'mkosc', x: 880, y: 120 },
+      { id: 'lvl', type: 'amp', x: 1100, y: 140, values: { level: 0.35 } },
+      { id: 'vm', type: 'voicemix', x: 1320, y: 140 },
+      { id: 'out', type: 'output', x: 1540, y: 140 },
+    ],
+    wires: w(`note.gate > menv.gate
+      note.gate > cenv.gate
+      note.vel > cenv.level
+      note.pitch > mod.hz
+      menv.out > mod.amp
+      mod.out > idx.in
+      idx.out > car.fm
+      note.pitch > car.hz
+      cenv.out > car.amp
+      car.out > lvl.in
+      lvl.out > vm.L
+      vm.L > out.L`),
+  },
+  {
+    name: 'MusicKit pluck',
+    nodes: [
+      { id: 'note', type: 'note', x: 0, y: 100 },
+      { id: 'noise', type: 'mknoise', x: 220, y: 0 },
+      { id: 'tune', type: 'mktune', x: 220, y: 190 },
+      { id: 'burst', type: 'mkswitch', x: 440, y: 0 },
+      { id: 'str', type: 'mkdelay', x: 660, y: 0 },
+      { id: 'ap', type: 'mkallpass', x: 880, y: 0 },
+      { id: 'soft', type: 'mkonezero', x: 880, y: 250 },
+      { id: 'damp', type: 'mkar', x: 440, y: 270, values: { a: 0.002, r: 0.3, level: 0.996 } },
+      { id: 'decay', type: 'amp', x: 660, y: 250 },
+      { id: 'lvl', type: 'amp', x: 1100, y: 0, values: { level: 0.5 } },
+      { id: 'vm', type: 'voicemix', x: 1320, y: 0 },
+      { id: 'out', type: 'output', x: 1540, y: 0 },
+    ],
+    wires: w(`note.pitch > tune.hz
+      note.gate > burst.trigger
+      note.vel > burst.ga
+      noise.out > burst.a
+      tune.length > burst.n
+      burst.out > str.in
+      tune.length > str.n
+      str.out > ap.in
+      tune.tune > ap.c
+      ap.out > soft.in
+      soft.out > decay.in
+      note.gate > damp.gate
+      damp.out > decay.level
+      decay.out > str.in
+      ap.out > lvl.in
+      lvl.out > vm.L
+      vm.L > out.L`),
+  },
 ];

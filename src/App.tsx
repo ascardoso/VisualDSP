@@ -19,7 +19,7 @@ import { Scope } from './Scope.tsx';
 const engine = new Engine();
 const STORE = 'faust-blocks';
 const nodeTypes = { block: BlockNode };
-const GROUPS = ['Source', 'Shape', 'Math', 'Effect', 'Patch'] as const;
+const GROUPS = ['Source', 'Shape', 'Math', 'Effect', 'Patch', 'MusicKit'] as const;
 
 type Scope = { nodes: Placed[]; wires: Wire[] };
 const toNodes = (p: Scope): BlockNodeT[] => p.nodes.map(({ id, x, y, ...d }) => ({ id, type: 'block', position: { x, y }, data: d }));

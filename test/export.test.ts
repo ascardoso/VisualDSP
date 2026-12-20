@@ -82,7 +82,7 @@ test('every icon can be drawn outside the browser and stays on its grid', () => 
 
 const root = new URL('..', import.meta.url).pathname.replace(/%20/g, ' ');
 const bin = join(root, 'tools/faust/bin/faust');
-for (const i of [0, 1, 2]) {
+for (const i of [0, 1, 2, 4, 5]) {
   test(`${PATCHES[i].name}: C++ and the plugins match the app`, { skip: !existsSync(bin) && 'desktop Faust not present' }, async () => {
     const patch = await ready(PATCHES[i]), prog = program(patch);
     const dir = mkdtempSync(join(tmpdir(), 'fb-test-')), share = join(root, 'tools/faust/share/faust');

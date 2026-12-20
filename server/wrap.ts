@@ -16,7 +16,7 @@ const c = (s: string) => JSON.stringify(s.replace(/[^\x20-\x7e]/g, ''));
 export const xml = (s: string) => s.replace(/[&<>]/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[x]!);
 const num = (v: number) => { const s = String(Number(v.toPrecision(9))); return `${/[.e]/.test(s) ? s : `${s}.0`}f`; };
 // The block colours from style.css.
-const COLORS = { Source: '0xe3b04b', Shape: '0x7cc0a4', Math: '0xa9b4c0', Effect: '0x86aee0', Patch: '0xdd8f7a' };
+const COLORS = { Source: '0xe3b04b', Shape: '0x7cc0a4', Math: '0xa9b4c0', Effect: '0x86aee0', Patch: '0xdd8f7a', MusicKit: '0xb9a0e8' };
 const icon = (b: Card) => iconOf(b.type, b.choice).map((s) => (s.look?.[0] ?? 's') + lines(s.d).map((l) => l.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join('')).join('')).join(';');
 const title = (k: OutKnob) => { const s = k.name.replace(/_/g, ' '); return s[0].toUpperCase() + s.slice(1); };
 

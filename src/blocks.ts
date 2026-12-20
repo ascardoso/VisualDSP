@@ -4,7 +4,7 @@ export type Knob = { id: string; label: string; min: number; max: number; init: 
 export type Choice = { id: string; label: string; options: string[] };
 export type Block = {
   name: string;
-  group: 'Source' | 'Shape' | 'Math' | 'Effect' | 'Patch';
+  group: 'Source' | 'Shape' | 'Math' | 'Effect' | 'Patch' | 'MusicKit';
   help: string;
   ins: string[];
   outs: string[];
@@ -18,6 +18,10 @@ export type Block = {
 
 const k = (id: string, label: string, min: number, max: number, init: number, step: number, unit?: string, log?: boolean): Knob =>
   ({ id, label, min, max, init, step, unit, log });
+
+const TABLES = { sine: 'mk.sineTable', saw: 'mk.sawTable', square: 'mk.squareTable', triangle: 'mk.triangleTable' } as Record<string, string>;
+const table = { id: 'table', label: 'table', options: Object.keys(TABLES) };
+const tableKnobs = [k('hz', 'pitch', 20, 8000, 220, 0.01, 'Hz', true), k('ratio', 'ratio', 0, 16, 1, 0.001), k('fm', 'freq in', 0, 4, 1, 0.001), k('amp', 'amp', 0, 1, 0.5, 0.001)];
 
 // Knob ids must never be freq, gain, gate, key or vel: Faust's polyphonic host claims those names.
 export const BLOCKS: Record<string, Block> = {
@@ -71,6 +75,33 @@ export const BLOCKS: Record<string, Block> = {
   outlet: { name: 'Outlet', group: 'Patch', help: 'A jack on the right of this group. Higher blocks come first.', ins: ['in'], outs: [] },
   group: { name: 'Group', group: 'Patch', help: 'Several blocks in one. Double-click to open.', ins: [], outs: [] },
   output: { name: 'Output', group: 'Patch', help: 'To your speakers.', ins: ['L', 'R'], outs: [], normals: { R: 'L' } },
+
+  // The functions behind these are in musickit.ts. Help ends with the name of the original unit generator.
+  mkosc: { name: 'Table Osc', group: 'MusicKit', help: 'Plays a wave of up to 8 harmonics. Its pitch is pitch × ratio × freq in: wire another oscillator into freq in for FM, and an envelope into amp. (OscgafiUG)', ins: [], outs: ['out'], knobs: tableKnobs, choice: table,
+    faust: (i, c) => `mk.oscgafi(${TABLES[c]}, ${i.amp}, (${i.hz}) * (${i.ratio}) * (${i.fm}))` },
+  mkraw: { name: 'Raw Osc', group: 'MusicKit', help: 'Like Table Osc, but with 256 points and no smoothing between them, which adds a little grit. (OscgafUG)', ins: [], outs: ['out'], knobs: tableKnobs, choice: table,
+    faust: (i, c) => `mk.oscgaf(${TABLES[c]}, ${i.amp}, (${i.hz}) * (${i.ratio}) * (${i.fm}))` },
+  mknoise: { name: 'Tick Noise', group: 'MusicKit', help: 'Noise with a new value every sample, or a rougher one that holds each value for 16 samples. (UnoiseUG, SnoiseUG)', ins: [], outs: ['out'], choice: { id: 'every', label: 'new value', options: ['every sample', 'every 16 samples'] },
+    faust: (_i, c, uid) => `mk.${c === 'every sample' ? 'unoise' : 'snoise'}(${(uid + 1) * 12345})` },
+  mkar: { name: 'Attack-Release', group: 'MusicKit', help: 'Rises to level while the gate is on, and falls back after it. Wire velocity into level. (AsympUG)', ins: ['gate'], outs: ['out'],
+    knobs: [k('a', 'attack', 0.001, 4, 0.01, 0.001, 's', true), k('r', 'release', 0.005, 8, 0.5, 0.001, 's', true), k('level', 'level', 0, 1, 1, 0.001)], faust: (i) => `mk.ar(${i.gate}, ${i.level}, ${i.a}, ${i.r})` },
+  mkglide: { name: 'Glide', group: 'MusicKit', help: 'Follows its input, fast at first and then slower. Smooths a pitch into portamento. (AsympUG)', ins: ['in'], outs: ['out'], knobs: [k('t', 'time', 0.001, 8, 0.1, 0.001, 's', true)], faust: (i) => `mk.asymp(${i.in}, ${i.t})` },
+  mkfollow: { name: 'Follower', group: 'MusicKit', help: 'Tracks the peaks of a sound. Closer to 1 falls more slowly. (EnvFollowUG)', ins: ['in'], outs: ['out'], knobs: [k('r', 'release', 0.9, 0.9999, 0.999, 0.0001)], faust: (i) => `(${i.in}) : mk.follow(${i.r})` },
+  mkswitch: { name: 'Burst Switch', group: 'MusicKit', help: 'Each time trigger rises, lets a through for a while, then b. A short burst of noise plucks a string. (DswitchUG, DswitchtUG)', ins: ['trigger', 'a', 'b'], outs: ['out'],
+    knobs: [k('n', 'length', 0, 48000, 100, 1, undefined, true), k('ga', 'scale a', -2, 2, 1, 0.001), k('gb', 'scale b', -2, 2, 1, 0.001)], choice: { id: 'unit', label: 'length in', options: ['samples', 'ticks of 16'] },
+    faust: (i, c) => `mk.dswitch(${c === 'samples' ? '' : '16 * '}(${i.n}), ${i.trigger}, (${i.a}) * (${i.ga}), (${i.b}) * (${i.gb}))` },
+  mkdelay: { name: 'Sample Delay', group: 'MusicKit', help: 'Delays by whole samples, up to 65535. (DelayUG)', ins: ['in'], outs: ['out'], knobs: [k('n', 'samples', 0, 65535, 100, 1, undefined, true)], faust: (i) => `(${i.in}) : mk.delay(${i.n})` },
+  mktune: { name: 'String Tuning', group: 'MusicKit', help: 'Tunes a plucked string. Wire length into a Sample Delay and tune into an Allpass, in a loop with a One-Zero. (as in Pluck)', ins: [], outs: ['length', 'tune'], knobs: [k('hz', 'pitch', 20, 8000, 220, 0.01, 'Hz', true)], faust: (i) => `mk.tuning(${i.hz})` },
+  mkbright: { name: 'Brightness', group: 'MusicKit', help: 'A gentle lowpass with one knob: 1 is open, near 0 is dull. (OnepoleUG)', ins: ['in'], outs: ['out'], knobs: [k('b', 'brightness', 0.001, 1, 0.4, 0.001, undefined, true)], faust: (i) => `(${i.in}) : mk.bright(${i.b})` },
+  mkonepole: { name: 'One-Pole', group: 'MusicKit', help: 'y = b0·x − a1·y[n−1]. Negative a1 darkens, positive a1 thins. (OnepoleUG)', ins: ['in'], outs: ['out'], knobs: [k('b0', 'b0', -1, 1, 0.5, 0.001), k('a1', 'a1', -0.999, 0.999, -0.5, 0.001)], faust: (i) => `(${i.in}) : mk.onepole(${i.b0}, ${i.a1})` },
+  mkonezero: { name: 'One-Zero', group: 'MusicKit', help: 'y = b0·x + b1·x[n−1]. With both at 0.5 it softens the highs. (OnezeroUG)', ins: ['in'], outs: ['out'], knobs: [k('b0', 'b0', -1, 1, 0.5, 0.001), k('b1', 'b1', -1, 1, 0.5, 0.001)], faust: (i) => `(${i.in}) : mk.onezero(${i.b0}, ${i.b1})` },
+  mkallpass: { name: 'Allpass', group: 'MusicKit', help: 'Shifts phase and keeps the level. Mix it with its input for a phaser. (Allpass1UG)', ins: ['in'], outs: ['out'], knobs: [k('c', 'coefficient', -0.999, 0.999, 0.5, 0.001)], faust: (i) => `(${i.in}) : mk.allpass1(${i.c})` },
+  mkbiquad: { name: 'Biquad', group: 'MusicKit', help: 'Two poles and two zeros, set by their coefficients. Kept stable. (BiquadUG)', ins: ['in'], outs: ['out'],
+    knobs: [k('g', 'scale', 0, 2, 1, 0.001), k('a1', 'a1', -2, 2, 0, 0.001), k('a2', 'a2', -1, 1, 0, 0.001), k('b1', 'b1', -2, 2, 0, 0.001), k('b2', 'b2', -1, 1, 0, 0.001)], faust: (i) => `(${i.in}) : mk.biquad(${i.g}, ${i.a1}, ${i.a2}, ${i.b1}, ${i.b2})` },
+  mkshaper: { name: 'Table Shaper', group: 'MusicKit', help: 'Bends a sound through a curve. Chebyshev turns a full-level sine into its third harmonic. (TablookiUG)', ins: ['in'], outs: ['out'], choice: { id: 'curve', label: 'curve', options: ['soft clip', 'Chebyshev'] },
+    faust: (i, c) => `mk.tablooki(${c === 'soft clip' ? 'mk.softClip' : 'mk.chebyshev'}, ${i.in})` },
+  mkmuladd: { name: 'Multiply-Add', group: 'MusicKit', help: 'in × times + add. Puts an FM index on a modulator: add 1, then wire it into freq in. (Mul1add2UG)', ins: ['in'], outs: ['out'], knobs: [k('times', 'times', 0, 10, 1, 0.001), k('plus', 'add', -10, 10, 0, 0.001)], faust: (i) => `(${i.plus}) + (${i.in}) * (${i.times})` },
+  mkscaleadd: { name: 'Scale-Add', group: 'MusicKit', help: 'Mixes two signals, each with its own level. Negative turns one upside down. (Scl1add2UG, Scl2add2UG)', ins: ['a', 'b'], outs: ['out'], knobs: [k('ga', 'scale a', -2, 2, 0.5, 0.001), k('gb', 'scale b', -2, 2, 0.5, 0.001)], faust: (i) => `(${i.a}) * (${i.ga}) + (${i.b}) * (${i.gb})` },
 };
 
 export const DEFAULT_CODE = `// Arguments become inputs.

@@ -46,6 +46,24 @@ export const ICONS: Record<string, Shape[]> = {
   outlet: [P('M6 2V14M10 8H21M17.5 4L21.5 8L17.5 12')],
   group: [box(3, 1.5, 18, 13, 2.5), box(6.5, 5.5, 4, 5, 1, 'fill'), box(13.5, 5.5, 4, 5, 1, 'fill'), P('M10 8H14')],
   output: [P('M3 5.5H6.5L11 2V14L6.5 10.5H3Z', 'both'), P('M14.5 5.5A3.5 3.5 0 0 1 14.5 10.5M17.5 3A7 7 0 0 1 17.5 13')],
+  // MusicKit: the oscillators show the points of their table, joined or as steps
+  mkosc: [P('M2 8L5 3.5L8.5 2.5L12 8L15.5 13.5L19 12.5L22 8'), oval(5, 3.5, 1, 1, 0, 'fill'), oval(8.5, 2.5, 1, 1, 0, 'fill'), oval(12, 8, 1, 1, 0, 'fill'), oval(15.5, 13.5, 1, 1, 0, 'fill'), oval(19, 12.5, 1, 1, 0, 'fill')],
+  mkraw: [P('M2 8V4.5H5V2H9V5H12V11H15V14H19V11.5H22V8')],
+  mknoise: [P('M2 8V4H6V12H10V2H14V10H18V6H22V13')],
+  mkar: [P('M2 14C3 5 5 3 11 3C12.5 11 16 14 22 14')],
+  mkglide: [P('M2 13H6C8 5 12 3 22 3'), P('M6 13V3H11', 'dash')],
+  mkfollow: [P('M2 12L4 6L6 12L8 9L10 12L12 5L14 12L16 8L18 12L20 10L22 12'), P('M4 3C8 7 9 6 12 2C15 5 19 7 22 7', 'dash')],
+  mkswitch: [P('M2 3H7M2 13H7M9 4.5L15.5 8H22'), oval(8, 3, 1.4), oval(8, 13, 1.4)],
+  mkdelay: [P('M2 3V13M6 8H18M15 5L18 8L15 11M22 3V13')],
+  mktune: [P('M2 8C6 1.5 18 1.5 22 8C18 14.5 6 14.5 2 8M2 8H22')],
+  mkbright: [oval(12, 8, 3), P('M12 1V2.5M12 13.5V15M5 8H6.5M17.5 8H19M7 3L8.2 4.2M15.8 11.8L17 13M7 13L8.2 11.8M15.8 4.2L17 3')],
+  mkonepole: [P('M2 3H7C11 3 12 13 22 13'), P('M15 3L19 7M19 3L15 7')],
+  mkonezero: [P('M2 3C9 3 14 6 17 13.5'), oval(19, 5, 2.4)],
+  mkallpass: [P('M2 4H22'), P('M2 8C9 8 14 13.5 22 13.5', 'dash')],
+  mkbiquad: [oval(12, 8, 6.5), P('M13.5 3.5L16 6M16 3.5L13.5 6M13.5 10L16 12.5M16 10L13.5 12.5')],
+  mkshaper: [P('M3 13.5C8 13.5 9 11 12 8S16 2.5 21 2.5'), P('M12 2V14M3 8H21', 'dash')],
+  mkmuladd: [P('M3 5L9 11M9 5L3 11M14 8H22M18 4V12')],
+  mkscaleadd: [P('M2 3H8L13 7M2 13H8L13 9M19 8H22'), oval(16, 8, 3)],
 };
 export const iconOf = (type: string, choice?: string): Shape[] => ICONS[`${type}:${choice}`] ?? ICONS[type];
 

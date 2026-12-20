@@ -74,7 +74,7 @@ int main(int, char** argv) { @autoreleasepool {
         OK(AudioUnitSetParameter(u, ids[m[0]], 0, 0, was[m[0]], 0));
     }
     wait(0.1);
-    CHECK(begins == (int)ids.size() * 3 && ends == begins && moves >= begins);
+    CHECK(begins == (int)ids.size() * 3 && ends == begins && moves >= (int)ids.size() * 2); // a knob that starts at its maximum has nowhere to go when pushed up
 
     float note = 0, after = 0;
     if (keys) {
