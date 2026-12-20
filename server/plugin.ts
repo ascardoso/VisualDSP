@@ -5,6 +5,7 @@ import type { IncomingMessage } from 'node:http';
 import type { Plugin } from 'vite';
 import { buildMax } from './max.ts';
 import { buildAU, installAU } from './au.ts';
+import { buildVST3, installVST3 } from './vst3.ts';
 
 /** These endpoints run a compiler, so only this app's own page may call them, never another website. */
 const ours = (req: IncomingMessage) => {
@@ -27,9 +28,11 @@ export const exporter = (root: string): Plugin => ({
         const data = await body(req);
         if (req.url === '/max') { const { dir: _d, ...r } = await buildMax(data, root); return send(200, r); }
         if (req.url === '/au') { const { dir: _d, ...r } = await buildAU(data, root); return send(200, r); }
+        if (req.url === '/vst3') { const { dir: _d, ...r } = await buildVST3(data, root); return send(200, r); }
         if (req.url === '/au/install') { await installAU(String(data.name), root); return send(200, {}); }
+        if (req.url === '/vst3/install') { await installVST3(String(data.name), root); return send(200, {}); }
         if (req.url === '/reveal') {
-          const dir = join(root, 'exports', data.kind === 'au' ? 'au' : 'max', String(data.name));
+          const dir = join(root, 'exports', ['au', 'vst3'].find((k) => k === data.kind) ?? 'max', String(data.name));
           if (!/^[a-z0-9-]+$/.test(String(data.name)) || !existsSync(dir)) return send(404, { error: 'That export is no longer there.' });
           execFile('open', [dir]);
           return send(200, {});

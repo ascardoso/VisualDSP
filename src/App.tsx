@@ -320,7 +320,7 @@ export function App() {
     try { setNative({ state: 'done', built: { ...(await call(kind, graph)), kind } }); } catch (e) { exportFailed(e); }
   };
   const install = async (b: Built) => {
-    try { await call('au/install', { name: b.name }); setNative({ state: 'done', built: { ...b, installed: true } }); } catch (e) { exportFailed(e); }
+    try { await call(`${b.kind}/install`, { name: b.name }); setNative({ state: 'done', built: { ...b, installed: true } }); } catch (e) { exportFailed(e); }
   };
   const slug = name.toLowerCase().replace(/\W+/g, '-');
 
@@ -377,7 +377,7 @@ export function App() {
           <button onClick={importDsp} title="Open a Faust program. Ones exported from here come back as blocks, others as a Code block. Undo brings this design back.">Import .dsp</button>
           <button onClick={() => download(`${slug}.json`, JSON.stringify({ ...graph, id: undefined }, null, 2))}>Save</button>
           <button disabled={!compiled.ok || flat.graph.nodes.some((n) => n.error)} onClick={() => download(`${slug}.dsp`, withDesign(exported().source, graph))}>Export .dsp</button>
-          {import.meta.env.DEV && ([['max', 'Export for Max'], ['au', 'Export plugin']] as const).map(([kind, text]) => (
+          {import.meta.env.DEV && ([['max', 'Export for Max'], ['au', 'Export Audio Unit'], ['vst3', 'Export VST3']] as const).map(([kind, text]) => (
             <button key={kind} disabled={!compiled.ok || native?.state === 'building' || flat.graph.nodes.some((n) => n.error)} onClick={() => build(kind)}>{native?.state === 'building' && native.kind === kind ? 'Building…' : text}</button>
           ))}
           <button aria-pressed={showCode} onClick={() => setShowCode(!showCode)}>Faust source</button>
@@ -451,22 +451,22 @@ export function App() {
 }
 
 type Native = { state: 'done'; built: Built } | { state: 'failed'; message: string };
-type Built = { kind: 'max' | 'au'; name: string; shown?: string; type?: string; installed?: boolean; knobs: OutKnob[]; warnings: string[]; poly: boolean; usesInput: boolean };
+type Built = { kind: 'max' | 'au' | 'vst3'; name: string; shown?: string; type?: string; installed?: boolean; knobs: OutKnob[]; warnings: string[]; poly: boolean; usesInput: boolean };
 function Exported({ native, install, reveal, close }: { native: Native; install(b: Built): void; reveal(b: Built): void; close(): void }) {
   if (native.state === 'failed') return <section className="built" aria-label="Export"><h3>Export failed</h3><pre>{native.message}</pre><button onClick={close}>Close</button></section>;
-  const b = native.built, au = b.kind === 'au', where = b.type === 'aufx' ? 'an audio effect' : 'an instrument';
+  const b = native.built, plugin = b.kind !== 'max', vst = b.kind === 'vst3', where = b.type === 'aufx' || b.type === 'effect' ? 'an audio effect' : 'an instrument';
   return (
     <section className="built" aria-label="Export">
-      <h3>{au ? `${b.shown} plugin` : `${b.name}~`} is ready</h3>
-      {!au && <p>Open <strong>{b.name}-demo.maxpat</strong> in Max to try it. {b.poly ? 'It plays 8 voices from MIDI.' : b.usesInput ? 'It has two audio inlets.' : ''}</p>}
-      {au && !b.installed && <p>It is {where} in Audio Unit format. Install it to use it in GarageBand, Logic or REAPER.</p>}
-      {au && b.installed && <p role="status">Installed. Restart your music app, then look for {where} called <strong>{b.shown}</strong> under Audio Units, Faust Blocks.</p>}
+      <h3>{plugin ? `${b.shown} plugin` : `${b.name}~`} is ready</h3>
+      {!plugin && <p>Open <strong>{b.name}-demo.maxpat</strong> in Max to try it. {b.poly ? 'It plays 8 voices from MIDI.' : b.usesInput ? 'It has two audio inlets.' : ''}</p>}
+      {plugin && !b.installed && <p>It is {where} in {vst ? "VST3 format, and it passed Steinberg's plugin checks. Install it to use it in REAPER, Ableton Live, Cubase and others. GarageBand and Logic need an Audio Unit instead." : 'Audio Unit format. Install it to use it in GarageBand, Logic or REAPER.'}</p>}
+      {plugin && b.installed && <p role="status">Installed. Restart your music app, then look for {where} called <strong>{b.shown}</strong> under {vst ? 'VST3' : 'Audio Units'}, Faust Blocks.</p>}
       {b.warnings.map((w) => <p className="warn" key={w}>{w}</p>)}
       {b.knobs.length > 0 && <>
-        <p>{au ? 'Knobs you can turn and automate:' : 'Messages it understands:'}</p>
+        <p>{plugin ? 'Knobs you can turn and automate:' : 'Messages it understands:'}</p>
         <ul>{b.knobs.map((k) => <li key={k.name}><code>{k.name} {Number(k.value.toFixed(3))}</code><span>{k.min} to {k.max}{k.unit ? ` ${k.unit}` : ''}</span></li>)}</ul>
       </>}
-      {au && !b.installed && <button className="go" onClick={() => install(b)}>Install</button>}
+      {plugin && !b.installed && <button className="go" onClick={() => install(b)}>Install</button>}
       <button onClick={() => reveal(b)}>Show in Finder</button>
       <button onClick={close}>Close</button>
     </section>

@@ -1,8 +1,6 @@
 // The plugin's own window: one card per block, drawn with macOS's native tools.
-// It talks to the plugin only through the Audio Unit API, as a host would.
+// It talks to the plugin only through Host, so every plugin format can use it.
 #import <Cocoa/Cocoa.h>
-#import <AudioToolbox/AudioToolbox.h>
-#import <AudioUnit/AUCocoaUIView.h>
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -14,7 +12,6 @@
 #define FBKnob JOIN(FaustBlocksKnob_, PANEL_ID)
 #define FBKeys JOIN(FaustBlocksKeys_, PANEL_ID)
 #define FBPanel JOIN(FaustBlocksPanel_, PANEL_ID)
-#define FBFactory JOIN(FaustBlocksFactory_, PANEL_ID)
 
 namespace {
 constexpr CGFloat kCellW = 64, kCellH = 84, kPad = 12, kGap = 8, kHead = 26, kCurve = 104, kTop = 40, kKeysH = 76;
@@ -34,23 +31,7 @@ void text(NSString* s, NSRect r, CGFloat size, NSFontWeight w, NSColor* c, NSTex
 }
 CGFloat widthOf(NSString* s, CGFloat size, NSFontWeight w) { return ceil([s sizeWithAttributes:@{ NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:size weight:w] }].width); }
 
-// Where a value sits on its knob, 0 to 1. The same curve as the sliders in the app.
-float floorOf(const Knob& k) { return k.log ? std::max({ k.min, 0.001f, k.min != 0 ? k.min : k.max / 1e4f }) : k.min; }
-float toPos(const Knob& k, float v) {
-    const float lo = floorOf(k), p = k.log ? std::log(std::max(v, lo) / lo) / std::log(k.max / lo) : (v - k.min) / (k.max - k.min);
-    return std::clamp(p, 0.f, 1.f);
-}
-float fromPos(const Knob& k, float p) {
-    const float lo = floorOf(k);
-    return std::clamp(k.log ? (p <= 0 ? k.min : lo * std::pow(k.max / lo, p)) : k.min + p * (k.max - k.min), k.min, k.max);
-}
-NSString* shown(const Knob& k, float v) {
-    const float a = std::fabs(v);
-    NSString* s = [NSString stringWithFormat:a >= 1000 ? @"%.0f" : a >= 100 ? @"%.1f" : a >= 10 ? @"%.2f" : @"%.3f", v];
-    if ([s containsString:@"."]) { while ([s hasSuffix:@"0"]) s = [s substringToIndex:s.length - 1]; if ([s hasSuffix:@"."]) s = [s substringToIndex:s.length - 1]; }
-    if ([s isEqual:@"-0"]) s = @"0";
-    return *k.unitName ? [NSString stringWithFormat:@"%@ %s", s, k.unitName] : s;
-}
+NSString* shown(const Knob& k, float v) { return [NSString stringWithFormat:*k.unitName ? @"%s %s" : @"%s", shownValue(v).c_str(), k.unitName]; }
 void drawIcon(const char* s, NSPoint at, NSColor* c) {
     [c set];
     while (*s) {
@@ -72,13 +53,13 @@ int count(const Card& c) { int n = 0; while (c.knobs[n] >= 0) n++; return n; }
 
 @interface FBKnob : NSView
 @property (nonatomic) float value;
-- (instancetype)initWithUnit:(AudioUnit)u index:(int)i color:(NSColor*)c;
+- (instancetype)initWithHost:(std::shared_ptr<Host>)h index:(int)i color:(NSColor*)c;
 - (BOOL)poll;
 @end
-@implementation FBKnob { AudioUnit _unit; int _i; NSColor* _color; float _pos; BOOL _dragging; NSPoint _last; }
-- (instancetype)initWithUnit:(AudioUnit)u index:(int)i color:(NSColor*)c {
+@implementation FBKnob { std::shared_ptr<Host> _host; int _i; NSColor* _color; float _pos; BOOL _dragging; NSPoint _last; }
+- (instancetype)initWithHost:(std::shared_ptr<Host>)h index:(int)i color:(NSColor*)c {
     if ((self = [super initWithFrame:NSMakeRect(0, 0, kCellW, kCellH)])) {
-        _unit = u; _i = i; _color = c; _value = NAN; [self poll];
+        _host = h; _i = i; _color = c; _value = NAN; [self poll];
         self.toolTip = [NSString stringWithFormat:@"%s. Drag up or down, Shift for fine steps, double-click to reset.", PARAMS[i].label];
     }
     return self;
@@ -88,24 +69,19 @@ int count(const Card& c) { int n = 0; while (c.knobs[n] >= 0) n++; return n; }
 - (BOOL)mouseDownCanMoveWindow { return NO; }
 /** Hosts may move a knob without telling anyone, so the panel looks at the value instead of waiting to be told. */
 - (BOOL)poll {
-    float v;
-    if (AudioUnitGetParameter(_unit, idOf(PARAMS[_i].name), kAudioUnitScope_Global, 0, &v) || v == _value) return NO;
+    const float v = _host->get(_i);
+    if (v == _value) return NO;
     _value = v; if (!_dragging) _pos = toPos(PARAMS[_i], v);
     self.needsDisplay = YES; return YES;
 }
-- (void)tell:(AudioUnitEventType)type {
-    AudioUnitEvent e{}; e.mEventType = type; e.mArgument.mParameter = { _unit, idOf(PARAMS[_i].name), kAudioUnitScope_Global, 0 };
-    AUEventListenerNotify(nullptr, nullptr, &e);
-}
 - (void)send:(float)v {
-    const AudioUnitParameter p{ _unit, idOf(PARAMS[_i].name), kAudioUnitScope_Global, 0 };
-    AUParameterSet(nullptr, nullptr, &p, v, 0);
+    _host->set(_i, v);
     if ([self poll]) self.superview.needsDisplay = YES; // an envelope's curve follows its knobs
 }
-- (void)once:(float)v { [self tell:kAudioUnitEvent_BeginParameterChangeGesture]; [self send:v]; [self tell:kAudioUnitEvent_EndParameterChangeGesture]; }
+- (void)once:(float)v { _host->begin(_i); [self send:v]; _host->end(_i); }
 - (void)mouseDown:(NSEvent*)e {
     if (e.clickCount == 2) { [self once:PARAMS[_i].value]; return; }
-    _pos = toPos(PARAMS[_i], _value); _dragging = YES; _last = e.locationInWindow; [self tell:kAudioUnitEvent_BeginParameterChangeGesture];
+    _pos = toPos(PARAMS[_i], _value); _dragging = YES; _last = e.locationInWindow; _host->begin(_i);
 }
 - (void)mouseDragged:(NSEvent*)e {
     if (!_dragging) return;
@@ -115,12 +91,12 @@ int count(const Card& c) { int n = 0; while (c.knobs[n] >= 0) n++; return n; }
     _pos = std::clamp(_pos + (float)(dx + dy) / (e.modifierFlags & NSEventModifierFlagShift ? 1700.f : 170.f), 0.f, 1.f);
     [self send:fromPos(PARAMS[_i], _pos)];
 }
-- (void)mouseUp:(NSEvent*)e { if (_dragging) { _dragging = NO; [self tell:kAudioUnitEvent_EndParameterChangeGesture]; } }
+- (void)mouseUp:(NSEvent*)e { if (_dragging) { _dragging = NO; _host->end(_i); } }
 - (void)viewWillMoveToWindow:(NSWindow*)w { if (!w) [self mouseUp:nil]; [super viewWillMoveToWindow:w]; }
 - (void)scrollWheel:(NSEvent*)e {
     if (_dragging || e.scrollingDeltaY == 0) return;
     const float by = e.scrollingDeltaY * (e.directionInvertedFromDevice ? -1 : 1) / (e.hasPreciseScrollingDeltas ? 500.f : 50.f);
-    [self once:fromPos(PARAMS[_i], std::clamp(toPos(PARAMS[_i], _value) + by, 0.f, 1.f))];
+    [self once:fromPos(PARAMS[_i], std::clamp(toPos(PARAMS[_i], _value) + by, 0., 1.))];
 }
 - (void)drawRect:(NSRect)r {
     const Knob& k = PARAMS[_i]; const CGFloat R = 19, cx = kCellW / 2, cy = 26;
@@ -143,18 +119,18 @@ int count(const Card& c) { int n = 0; while (c.knobs[n] >= 0) n++; return n; }
 - (NSAccessibilityRole)accessibilityRole { return NSAccessibilitySliderRole; }
 - (NSString*)accessibilityLabel { return @(PARAMS[_i].label); }
 - (id)accessibilityValue { return shown(PARAMS[_i], _value); }
-- (BOOL)accessibilityPerformIncrement { [self once:fromPos(PARAMS[_i], std::min(1.f, toPos(PARAMS[_i], _value) + 0.05f))]; return YES; }
-- (BOOL)accessibilityPerformDecrement { [self once:fromPos(PARAMS[_i], std::max(0.f, toPos(PARAMS[_i], _value) - 0.05f))]; return YES; }
+- (BOOL)accessibilityPerformIncrement { [self once:fromPos(PARAMS[_i], std::min(1., toPos(PARAMS[_i], _value) + 0.05))]; return YES; }
+- (BOOL)accessibilityPerformDecrement { [self once:fromPos(PARAMS[_i], std::max(0., toPos(PARAMS[_i], _value) - 0.05))]; return YES; }
 @end
 
 @interface FBKeys : NSView
-- (instancetype)initWithUnit:(AudioUnit)u frame:(NSRect)r;
+- (instancetype)initWithHost:(std::shared_ptr<Host>)h frame:(NSRect)r;
 @end
-@implementation FBKeys { AudioUnit _unit; int _down, _first, _whites; }
+@implementation FBKeys { std::shared_ptr<Host> _host; int _down, _first, _whites; }
 static const int kWhite[] = { 0, 2, 4, 5, 7, 9, 11 };
-- (instancetype)initWithUnit:(AudioUnit)u frame:(NSRect)r {
+- (instancetype)initWithHost:(std::shared_ptr<Host>)h frame:(NSRect)r {
     if ((self = [super initWithFrame:r])) {
-        _unit = u; _down = -1; _whites = std::clamp((int)lround(r.size.width / 23), 8, 52);
+        _host = h; _down = -1; _whites = std::clamp((int)lround(r.size.width / 23), 8, 52);
         _first = std::clamp(60 - 12 * (int)lround((_whites / 7.0 - 1) / 2), 24, 60); // whole octaves, middle C near the centre
     }
     return self;
@@ -172,9 +148,9 @@ static const int kWhite[] = { 0, 2, 4, 5, 7, 9, 11 };
 }
 - (void)play:(int)n at:(NSPoint)p {
     if (n == _down) return;
-    if (_down >= 0) MusicDeviceMIDIEvent(_unit, 0x80, _down, 0, 0);
+    if (_down >= 0) _host->key(_down, 0);
     // Lower on the key is louder, as on most on-screen keyboards.
-    if (n >= 0) MusicDeviceMIDIEvent(_unit, 0x90, n, std::clamp((int)(50 + 77 * p.y / self.bounds.size.height), 1, 127), 0);
+    if (n >= 0) _host->key(n, std::clamp((int)(50 + 77 * p.y / self.bounds.size.height), 1, 127));
     _down = n; self.needsDisplay = YES;
 }
 - (void)mouseDown:(NSEvent*)e { const NSPoint p = [self convertPoint:e.locationInWindow fromView:nil]; [self play:[self noteAt:p] at:p]; }
@@ -200,10 +176,10 @@ static const int kWhite[] = { 0, 2, 4, 5, 7, 9, 11 };
 @end
 
 @interface FBPanel : NSView
-- (instancetype)initWithUnit:(AudioUnit)u;
+- (instancetype)initWithHost:(std::shared_ptr<Host>)h;
 @end
 @implementation FBPanel { std::vector<NSRect> _cards; NSMutableArray<FBKnob*>* _knobs; std::vector<FBKnob*> _byParam; NSTimer* _timer; }
-- (instancetype)initWithUnit:(AudioUnit)u {
+- (instancetype)initWithHost:(std::shared_ptr<Host>)h {
     const int n = sizeof CARDS / sizeof *CARDS - 1; // the last entry is a terminator
     std::vector<CGFloat> want(n); CGFloat widest = 300, rowH = 0;
     for (int i = 0; i < n; i++) {
@@ -238,13 +214,13 @@ static const int kWhite[] = { 0, 2, 4, 5, 7, 9, 11 };
             const int k = count(CARDS[i]), across = std::min(k, kAcross);
             const CGFloat spare = _cards[i].size.width - across * kCellW, left = _cards[i].origin.x + (CARDS[i].envelope ? spare - 6 : spare / 2);
             for (int j = 0; j < k; j++) {
-                auto* v = [[FBKnob alloc] initWithUnit:u index:CARDS[i].knobs[j] color:rgb(CARDS[i].color)];
+                auto* v = [[FBKnob alloc] initWithHost:h index:CARDS[i].knobs[j] color:rgb(CARDS[i].color)];
                 v.frameOrigin = NSMakePoint(round(left + j % kAcross * kCellW), _cards[i].origin.y + kHead + 4 + j / kAcross * kCellH);
                 [self addSubview:v]; [_knobs addObject:v]; _byParam[CARDS[i].knobs[j]] = v;
             }
         }
     }
-    if (POLY) [self addSubview:[[FBKeys alloc] initWithUnit:u frame:NSMakeRect(kPad, keysY, used, kKeysH)]];
+    if (POLY) [self addSubview:[[FBKeys alloc] initWithHost:h frame:NSMakeRect(kPad, keysY, used, kKeysH)]];
     return self;
 }
 - (BOOL)isFlipped { return YES; }
@@ -289,17 +265,11 @@ static const int kWhite[] = { 0, 2, 4, 5, 7, 9, 11 };
 }
 @end
 
-@interface FBFactory : NSObject <AUCocoaUIBase>
-@end
-@implementation FBFactory
-- (unsigned)interfaceVersion { return 0; }
-- (NSString*)description { return @(PANEL_TITLE); }
-- (NSView*)uiViewForAudioUnit:(AudioUnit)u withSize:(NSSize)size {
-    auto* panel = [[FBPanel alloc] initWithUnit:u];
+NSView* makePanel(std::shared_ptr<Host> h) {
+    auto* panel = [[FBPanel alloc] initWithHost:h];
     if (panel.frame.size.height <= 820) return panel;
     auto* scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, panel.frame.size.width + 16, 820)];
     scroll.hasVerticalScroller = YES; scroll.backgroundColor = BG; scroll.documentView = panel;
     [panel scrollPoint:NSZeroPoint];
     return scroll;
 }
-@end

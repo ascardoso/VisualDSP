@@ -13,6 +13,7 @@ import { ICONS, lines } from '../src/icons.ts';
 import { maxpat } from '../src/maxpat.ts';
 import { PATCHES } from '../src/patches.ts';
 import { buildAU } from '../server/au.ts';
+import { buildVST3, vst3Kit } from '../server/vst3.ts';
 
 const lib = (f: string) => readFileSync(new URL(`../node_modules/@grame/faustwasm/libfaust-wasm/${f}`, import.meta.url));
 const faust = new FaustCompiler(new LibFaust(await instantiateFaustModule(FaustModule, { wasm: lib('libfaust-wasm.wasm'), data: lib('libfaust-wasm.data') })));
@@ -82,7 +83,7 @@ test('every icon can be drawn outside the browser and stays on its grid', () => 
 const root = new URL('..', import.meta.url).pathname.replace(/%20/g, ' ');
 const bin = join(root, 'tools/faust/bin/faust');
 for (const i of [0, 1, 2]) {
-  test(`${PATCHES[i].name}: C++ and the Audio Unit match the app`, { skip: !existsSync(bin) && 'desktop Faust not present' }, async () => {
+  test(`${PATCHES[i].name}: C++ and the plugins match the app`, { skip: !existsSync(bin) && 'desktop Faust not present' }, async () => {
     const patch = await ready(PATCHES[i]), prog = program(patch);
     const dir = mkdtempSync(join(tmpdir(), 'fb-test-')), share = join(root, 'tools/faust/share/faust');
     const N = 128 * 600, off = 128 * 250;
@@ -129,5 +130,18 @@ for (const i of [0, 1, 2]) {
     execFileSync('clang++', ['-std=c++17', '-fobjc-arc', '-framework', 'Cocoa', '-framework', 'AudioToolbox', join(root, 'test/panelhost.mm'), '-o', 'panelhost'], { cwd: dir });
     const panel = JSON.parse(execFileSync(join(dir, 'panelhost'), [...exe(au), join(dir, 'panel.png')], { encoding: 'utf8' }));
     assert.equal(panel.knobs, prog.knobs.length);
+
+    // The same for VST3, which has also passed Steinberg's validator by the time it is built.
+    if (!existsSync(join(root, 'tools/vst3sdk'))) return console.log(`${PATCHES[i].name}, VST3: skipped, the SDK is not present`);
+    const kit = await vst3Kit(root), at = (u: { dir: string; name: string }) => join(u.dir, `${u.name}.vst3`);
+    const [vst, next] = [await buildVST3({ ...patch, name: `Test ${i}` }, root, dir), await buildVST3({ ...(await ready(PATCHES[(i + 1) % 3])), name: 'Other' }, root, dir)];
+    execFileSync('clang++', ['-std=c++17', '-O2', '-w', '-fobjc-arc', '-DRELEASE=1', '-DNDEBUG=1', '-I', join(root, 'tools/vst3sdk'), '-framework', 'Cocoa', '-framework', 'CoreAudio', join(root, 'test/vst3host.mm'), join(kit, 'hosting.a'), join(kit, 'sdk.a'), '-o', 'vst3host'], { cwd: dir });
+    const twice = execFileSync(join(dir, 'vst3host'), ['play', String(N), String(off), at(vst), at(next)], { input: Buffer.from(x.buffer), maxBuffer: 1 << 28 });
+    const v = new Float32Array(twice.buffer.slice(twice.byteOffset, twice.byteOffset + twice.byteLength));
+    assert.equal(v.length, N * 4);
+    differ('VST3', v.subarray(0, N * 2));
+    differ('VST3 restored', v.subarray(N * 2));
+    assert.equal(JSON.parse(execFileSync(join(dir, 'vst3host'), ['panel', at(vst), join(dir, 'vst3.png')], { encoding: 'utf8' })).knobs, prog.knobs.length);
+    if (process.env.KEEP) console.log(dir);
   });
 }

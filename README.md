@@ -1,6 +1,6 @@
 # Faust Blocks
 
-A visual language for building instruments and audio effects. You wire blocks together in the browser and hear the result as you go. Underneath, every patch is a [Faust](https://faust.grame.fr) program, so it can leave the app as Faust source, a Max external or an Audio Unit plugin.
+A visual language for building instruments and audio effects. You wire blocks together in the browser and hear the result as you go. Underneath, every patch is a [Faust](https://faust.grame.fr) program, so it can leave the app as Faust source, a Max external, or an Audio Unit or VST3 plugin.
 
 **[Try it in your browser](https://ascardoso.github.io/VisualDSP/)**, with nothing to install. To export Max externals and plugins, run it on your Mac as described below.
 
@@ -86,7 +86,8 @@ process(x) = x * hslider("amount", 1, 0, 4, 0.01) : ma.tanh;
 | --- | --- | --- |
 | Export .dsp | Faust source | Browser download |
 | Export for Max | An external for Max, plus a demo patch | `exports/max/<name>/` |
-| Export plugin | An Audio Unit for GarageBand, Logic, REAPER and others | `exports/au/<name>/` |
+| Export Audio Unit | A plugin for GarageBand, Logic, REAPER and others | `exports/au/<name>/` |
+| Export VST3 | A plugin for REAPER, Ableton Live, Cubase and others | `exports/vst3/<name>/` |
 
 Exported knobs get readable names, such as `time` or `envelope_2_attack`, and start where you left them.
 
@@ -100,14 +101,17 @@ Max finds the external when it sits in the same folder as your patch. To use it 
 
 If you change Max's sample rate, reopen the patch: the external reads the rate only when it is created.
 
-### Audio Unit
+### Audio Unit and VST3
 
-Click **Install** after exporting, then restart your music app and look under Audio Units for **Faust Blocks**. Patches with a Note block become instruments, patches with only Audio In become effects, and patches with neither become instruments that sound all the time. Synths respond to pitch bend (±2 semitones) and the sustain pedal.
+Both formats hold the same plugin. GarageBand and Logic take only Audio Units.
+
+Click **Install** after exporting, then restart your music app and look under Audio Units or VST3 for **Faust Blocks**. Patches with a Note block become instruments, patches with only Audio In become effects, and patches with neither become instruments that sound all the time. Synths respond to pitch bend (±2 semitones) and the sustain pedal.
 
 - The plugin has its own panel, built from your patch: one card per block, left to right as you placed them, and a small keyboard on synths. Drag a knob up or down, hold Shift for fine steps, and double-click to go back to the exported value. Lower on a key plays louder.
 - Menu choices, such as saw or square, are fixed when you export. The panel shows the one you picked in the block's icon.
 - A plugin is identified by its patch name. Exporting under the same name replaces it; a new name makes a new plugin.
-- To uninstall, delete its `.component` from `~/Library/Audio/Plug-Ins/Components`.
+- To uninstall, delete its `.component` from `~/Library/Audio/Plug-Ins/Components`, or its `.vst3` from `~/Library/Audio/Plug-Ins/VST3`.
+- Every VST3 export is run through Steinberg's validator before you get it.
 
 ### Sharing
 
@@ -115,11 +119,12 @@ Exports run on Apple silicon and Intel, but they are not signed with an Apple de
 
 ## Native tools
 
-The Max and plugin exports need three things:
+The Max and plugin exports need these:
 
 1. Apple's command line tools: `xcode-select --install`
 2. [Faust 2.95.5](https://github.com/grame-cncm/faust/releases) for macOS. Copy its `bin`, `include` and `share` folders into `tools/faust/`.
 3. For Max only, [max-sdk-base](https://github.com/Cycling74/max-sdk-base), cloned into `tools/max-sdk-base/`. Developed with commit `c03a292`.
+4. For VST3 only, Steinberg's [VST3 SDK](https://www.steinberg.net/developers/), developed with 3.8.1. Copy `base`, `pluginterfaces`, `public.sdk` and `LICENSE.txt` from its `vst3sdk` folder into `tools/vst3sdk/`. CMake and Xcode are not needed. The first export also compiles the SDK, which takes about 10 seconds more; the result is kept in `tools/vst3-kit/`. Delete that folder after changing the SDK.
 
 Nothing is installed system-wide. Keep the desktop Faust version in step with the one inside `@grame/faustwasm`, so exports sound like the app.
 
@@ -129,7 +134,7 @@ Nothing is installed system-wide. Keep the desktop Faust version in step with th
 npm test
 ```
 
-The tests cover the compiler, groups and exports. When the desktop Faust is present, they also build each example as C++ and as an Audio Unit, play both, and check that the sound matches the app's. Without it, those tests are skipped.
+The tests cover the compiler, groups and exports. When the desktop Faust is present, they also build each example as C++, as an Audio Unit and, if the SDK is there, as a VST3 plugin, play them all, and check that the sound matches the app's. Without it, those tests are skipped.
 
 ```bash
 npm run build
@@ -150,16 +155,18 @@ This type-checks the project and writes a static version to `dist/`. That versio
 | `src/origin.ts` | Stores the design in exported code, and gets the blocks back out |
 | `src/maxpat.ts` | Writes the Max demo patch |
 | `src/App.tsx`, `src/BlockNode.tsx` | The editor |
-| `server/plugin.ts` | Local endpoints behind the two native export buttons |
+| `server/plugin.ts` | Local endpoints behind the native export buttons |
 | `server/max.ts` | Builds Max externals |
-| `server/au.ts`, `server/au/au.cpp` | Builds Audio Units; the C++ is the plugin itself |
-| `server/au/panel.mm` | The plugin's own window, drawn with macOS's native tools |
+| `server/wrap.ts` | What both plugin formats start from: the patch as C++, its knobs and its panel |
+| `server/au.ts`, `server/cpp/au.cpp`, `server/cpp/auview.mm` | Builds Audio Units |
+| `server/vst3.ts`, `server/cpp/vst3.mm` | Builds VST3 plugins |
+| `server/cpp/synth.h` | The plugin's voices, notes and knobs, in either format |
+| `server/cpp/panel.mm` | The plugin's own window, drawn with macOS's native tools |
 
 To add a block, add an entry to `src/blocks.ts` and an icon to `src/icons.ts`.
 
 ## Not there yet
 
-- VST3 plugins. They need Steinberg's VST3 SDK, and could reuse most of the Audio Unit code.
 - Menu choices, such as the oscillator shape, that you can change inside a plugin.
 - Hardware boards such as the Daisy. The Delay block reserves about 1 MB per delay, which would need trimming first.
 
@@ -169,4 +176,4 @@ To add a block, add an entry to `src/blocks.ts` and an icon to `src/icons.ts`.
 
 ## License
 
-[MIT](LICENSE). This covers the code in this project. Faust, faustwasm and the Max SDK keep their own licenses; faustwasm, which the app uses to compile Faust in the browser, is LGPL-2.1.
+[MIT](LICENSE). This covers the code in this project. Faust, faustwasm, the Max SDK and the VST3 SDK keep their own licenses; faustwasm, which the app uses to compile Faust in the browser, is LGPL-2.1. VST3 exports contain code from the VST3 SDK (MIT) and carry its license inside. VST is a trademark of Steinberg Media Technologies GmbH.
